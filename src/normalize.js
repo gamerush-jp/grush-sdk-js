@@ -251,6 +251,13 @@ export function signInResultOf(raw) {
     : null;
 }
 
+export function notificationScheduleOf(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  return typeof raw.key === "string" && typeof raw.scheduled === "boolean"
+    ? { key: raw.key, scheduled: raw.scheduled }
+    : null;
+}
+
 export function serverTimeOf(raw) {
   if (!raw || typeof raw !== "object") return null;
   const value = raw.serverTimeMs;

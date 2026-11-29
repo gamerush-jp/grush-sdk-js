@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 test("the mock speaks protocol 12", () => {
-  assert.equal(sdk.protocolVersion(), 16);
+  assert.equal(sdk.protocolVersion(), 17);
 });
 
 test("matchmaking samples rivals, filters by rating and never returns yourself", async () => {

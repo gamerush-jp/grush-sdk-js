@@ -13,6 +13,8 @@ export type GRushCode =
   | "conflict"
   // 確認用の表示（GRush.playerState.onPreview）を購読していないので、他のプレイヤーの公開プレイヤー状態を読めない。
   | "previewRequired"
+  // notifications.schedule・cancel の key の通知を、GameRush の Studio で定めていない。
+  | "notificationNotFound"
   | "internal";
 
 export type GRushResult<T> =
@@ -503,6 +505,9 @@ export type GRushSignInResult = { status: GRushSignInStatus };
 /** `time.getServerTime` の結果。`serverTimeMs` は GameRush のサーバの UNIX 時刻（ミリ秒）。 */
 export type GRushServerTime = { serverTimeMs: number };
 
+/** `notifications.schedule`・`cancel` の結果。`scheduled` は呼んだ後の、その通知の状態。 */
+export type GRushNotificationScheduleResult = { key: string; scheduled: boolean };
+
 /**
  * 分析イベントの custom field。3つまで。キーは英数字と `_` で 32 文字まで。値は1行のテキストで
  * 40 文字（コードポイント）まで。改行と制御文字は空白に直してから数え、直した結果が空の値は拒まれる。
@@ -803,6 +808,24 @@ export interface GRushSdk {
      * 毎回問い合わせずに今の時刻を見積もれる。
      */
     getServerTime(): Promise<GRushResult<GRushServerTime>>;
+  };
+  notifications: {
+    /**
+     * GameRush の Studio で定めた通知（`key` はその名前。英小文字・数字・`_`・`-` の 32 文字まで）を、このプレイヤーに
+     * ついて予約する。予約すると、その通知の起点が今になり、定めた時機（遊んでから決まった時間の後・翌日の決まった
+     * 時刻）に GameRush が通知を届ける。`cancel` で取り消した通知も、もう一度届くようになる。何度呼んでも、起点が
+     * 呼んだ時刻に進むだけ。通知を受け取るのは、サインインしていて、アプリで通知を有効にしているプレイヤーだけで、
+     * 届くかどうかと届いた時刻はゲームには分からない。
+     * ゲストは `signInRequired`、Studio で定めていない `key` は `notificationNotFound`、形の合わない `key` は
+     * `invalidParams`、2 秒に 1 回より多く呼ぶと（続けて 5 回までは通る）`rateLimited`、`protocolVersion` 17 未満の
+     * GameRush と GameRush の外では `unsupported`。
+     */
+    schedule(key: string): Promise<GRushResult<GRushNotificationScheduleResult>>;
+    /**
+     * このプレイヤーについて、Studio で定めた通知（`key`）を取り消す。取り消した通知は、次に `schedule` を呼ぶまで
+     * このプレイヤーには届かない。失敗の `code` は `schedule` と同じ。
+     */
+    cancel(key: string): Promise<GRushResult<GRushNotificationScheduleResult>>;
   };
   leaderboards: {
     list(): Promise<GRushResult<GRushLeaderboardDefinition[]>>;

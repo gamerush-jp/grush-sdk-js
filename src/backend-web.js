@@ -38,6 +38,8 @@ const INVOKERS = {
   "player.revokeProfile": (apis) => apis.Player?.revokeProfile(),
   "player.requestSignIn": (apis) => apis.Player?.requestSignIn?.(),
   "app.getServerTime": (apis) => apis.Time?.getServerTime?.(),
+  "notifications.schedule": (apis, p) => apis.Notifications?.schedule?.(p.key),
+  "notifications.cancel": (apis, p) => apis.Notifications?.cancel?.(p.key),
   "leaderboard.list": (apis) => apis.Leaderboards?.list(),
   "leaderboard.submit": (apis, p) =>
     apis.Leaderboards?.submit(p.key, p.value, p.metadata, p.operationId),
@@ -100,6 +102,7 @@ function currentApis() {
   return {
     Player: runtimeApi("Player"),
     Time: runtimeApi("Time"),
+    Notifications: runtimeApi("Notifications"),
     Leaderboards: runtimeApi("Leaderboards"),
     PlayerState: runtimeApi("PlayerState"),
     Net: runtimeApi("Net"),

@@ -17,6 +17,7 @@ import {
   ownedShopGrantOf,
   playerOf,
   playerStateOf,
+  notificationScheduleOf,
   serverTimeOf,
   shareResultOf,
   shopGrantOf,
@@ -32,7 +33,7 @@ import {
 import { CODES, failure, ok, unsupported } from "./result.js";
 import { createRoom } from "./room.js";
 
-export const VERSION = "0.25.0";
+export const VERSION = "0.26.0";
 const REQUIRED_PROTOCOL_VERSION = 1;
 const PLAYER_STATE_PROTOCOL_VERSION = 2;
 const SHARE_PROTOCOL_VERSION = 3;
@@ -62,6 +63,8 @@ const SIGN_IN_PROTOCOL_VERSION = 16;
 // time.getServerTime. Older runtimes cannot read the server clock, and the SDK never answers with the device
 // clock instead.
 const SERVER_TIME_PROTOCOL_VERSION = 16;
+// notifications.schedule and cancel. Older runtimes cannot reach the notifications the author defined.
+const NOTIFICATIONS_PROTOCOL_VERSION = 17;
 // The sku rule GameRush applies when the author registers a product. A sku that cannot exist is rejected
 // here instead of reaching GameRush.
 const SHOP_SKU_PATTERN = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
@@ -149,6 +152,23 @@ export function createGRush(options = {}) {
   const time = {
     getServerTime: () =>
       mapped("app.getServerTime", undefined, required(serverTimeOf), SERVER_TIME_PROTOCOL_VERSION),
+  };
+
+  const notifications = {
+    schedule: (key) =>
+      mapped(
+        "notifications.schedule",
+        { key },
+        required(notificationScheduleOf),
+        NOTIFICATIONS_PROTOCOL_VERSION,
+      ),
+    cancel: (key) =>
+      mapped(
+        "notifications.cancel",
+        { key },
+        required(notificationScheduleOf),
+        NOTIFICATIONS_PROTOCOL_VERSION,
+      ),
   };
 
   const leaderboards = {
@@ -550,6 +570,7 @@ export function createGRush(options = {}) {
     protocolVersion: () => backend().protocolVersion(),
     player,
     time,
+    notifications,
     leaderboards,
     playerState,
     inbox,

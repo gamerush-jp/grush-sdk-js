@@ -93,6 +93,11 @@ async function useSdk(): Promise<void> {
   const serverNow = await GRush.time.getServerTime();
   const serverTimeMs: number = serverNow.ok ? serverNow.value.serverTimeMs : 0;
   void serverTimeMs;
+  const scheduled = await GRush.notifications.schedule("daily");
+  const isScheduled: boolean = scheduled.ok ? scheduled.value.scheduled : false;
+  void isScheduled;
+  const cancelled = await GRush.notifications.cancel("daily");
+  if (!cancelled.ok && cancelled.code === "notificationNotFound") void cancelled.message;
 
   const loaded = await GRush.cloudSave.load("default", { fallback: "local" });
   if (loaded.ok && loaded.value) {

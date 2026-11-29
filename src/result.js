@@ -8,6 +8,7 @@ export const CODES = Object.freeze({
   invalidParams: "invalidParams",
   conflict: "conflict",
   previewRequired: "previewRequired",
+  notificationNotFound: "notificationNotFound",
   internal: "internal",
 });
 

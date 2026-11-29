@@ -1,4 +1,4 @@
-/*! GameRush SDK for JavaScript v0.25.0
+/*! GameRush SDK for JavaScript v0.26.0
  * Docs: https://gamerush.jp/sdk
  * Source: https://github.com/gamerush-jp/grush-sdk-js
  * Issues: https://github.com/gamerush-jp/grush-sdk-js/issues
@@ -550,6 +550,7 @@ var CODES = Object.freeze({
   invalidParams: "invalidParams",
   conflict: "conflict",
   previewRequired: "previewRequired",
+  notificationNotFound: "notificationNotFound",
   internal: "internal"
 });
 var PASS_THROUGH_CODES = new Set(Object.values(CODES));
@@ -1465,12 +1466,13 @@ function createMockSocial({ config, selfId, isKnownPlayer, now = () => Date.now(
 // src/backend-mock.js
 var MANIFEST_TIMEOUT_MS = 3e3;
 var MOCK_ANALYTICS_MAX_EVENTS = 200;
-var MOCK_PROTOCOL_VERSION = 16;
+var MOCK_PROTOCOL_VERSION = 17;
 var INVITE_MAX_RECIPIENTS = 30;
 var INVITE_MODE_PATTERN = /^[A-Za-z0-9._:-]{1,32}$/;
 var INVITE_ROOM_CODE_PATTERN = /^[A-Za-z0-9]{4,12}$/;
 var STORAGE_KEY = "grush-sdk-mock";
 var SLOT_PATTERN = /^[A-Za-z0-9._:-]{1,64}$/;
+var NOTIFICATION_KEY_PATTERN = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 var PLAYER_STATE_MAX_BYTES = 4 * 1024;
 var SAMPLE_DEFAULT_COUNT = 10;
 var SAMPLE_MAX_COUNT = 20;
@@ -1561,7 +1563,8 @@ function defaultMockConfig() {
     shopEnabled: true,
     shopProducts: [],
     shopPurchaseStatus: "redirecting",
-    shopLotteryDraw: null
+    shopLotteryDraw: null,
+    notifications: []
   };
 }
 var memoryStore = null;
@@ -1956,6 +1959,20 @@ function createMockBackend(config) {
     globalThis.console?.info?.(`[GRush mock] analytics ${JSON.stringify(result.event)}`);
     return true;
   }
+  const notificationStates = /* @__PURE__ */ new Map();
+  function notificationSchedule(key, scheduled) {
+    if (typeof key !== "string" || !NOTIFICATION_KEY_PATTERN.test(key)) {
+      return invalid3("key must be a notification key defined in the GameRush Studio.");
+    }
+    if (!config.signedIn)
+      return failure(CODES.signInRequired, "Sign-in is required for notifications.");
+    const defined = Array.isArray(config.notifications) ? config.notifications : [];
+    if (!defined.includes(key)) {
+      return failure(CODES.notificationNotFound, `No notification is defined for key "${key}".`);
+    }
+    notificationStates.set(key, scheduled);
+    return ok({ key, scheduled });
+  }
   function fromBoard(outcome, pick) {
     return outcome.error ? invalid3(outcome.error) : ok(pick(outcome));
   }
@@ -1971,6 +1988,8 @@ function createMockBackend(config) {
     "player.requestSignIn": () => ok({ status: config.signedIn ? "alreadySignedIn" : "opened" }),
     // The mock's server is this device, so the device clock stands in for the server clock.
     "app.getServerTime": () => ok({ serverTimeMs: Date.now() }),
+    "notifications.schedule": (p) => notificationSchedule(p.key, true),
+    "notifications.cancel": (p) => notificationSchedule(p.key, false),
     "leaderboard.list": () => ok(leaderboards.list()),
     "leaderboard.submit": (p) => fromBoard(leaderboards.submit(p.key, p.value, p.metadata, p.operationId), (o) => o.result),
     "leaderboard.top": (p) => fromBoard(leaderboards.page(p.key, p, false), (o) => o.page),
@@ -2044,6 +2063,7 @@ function createMockBackend(config) {
       social.reset();
       cloudSaves.clear();
       localSaves.clear();
+      notificationStates.clear();
       analyticsEvents = [];
       analyticsWarned.clear();
       myState = null;
@@ -2116,6 +2136,8 @@ var INVOKERS = {
   "player.revokeProfile": (apis) => apis.Player?.revokeProfile(),
   "player.requestSignIn": (apis) => apis.Player?.requestSignIn?.(),
   "app.getServerTime": (apis) => apis.Time?.getServerTime?.(),
+  "notifications.schedule": (apis, p) => apis.Notifications?.schedule?.(p.key),
+  "notifications.cancel": (apis, p) => apis.Notifications?.cancel?.(p.key),
   "leaderboard.list": (apis) => apis.Leaderboards?.list(),
   "leaderboard.submit": (apis, p) => apis.Leaderboards?.submit(p.key, p.value, p.metadata, p.operationId),
   "leaderboard.top": (apis, p) => apis.Leaderboards?.top(p.key, p),
@@ -2169,6 +2191,7 @@ function currentApis() {
   return {
     Player: runtimeApi("Player"),
     Time: runtimeApi("Time"),
+    Notifications: runtimeApi("Notifications"),
     Leaderboards: runtimeApi("Leaderboards"),
     PlayerState: runtimeApi("PlayerState"),
     Net: runtimeApi("Net"),
@@ -2447,6 +2470,10 @@ function signInResultOf(raw) {
   if (!raw || typeof raw !== "object") return null;
   return raw.status === "opened" || raw.status === "alreadySignedIn" ? { status: raw.status } : null;
 }
+function notificationScheduleOf(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  return typeof raw.key === "string" && typeof raw.scheduled === "boolean" ? { key: raw.key, scheduled: raw.scheduled } : null;
+}
 function serverTimeOf(raw) {
   if (!raw || typeof raw !== "object") return null;
   const value = raw.serverTimeMs;
@@ -2696,7 +2723,7 @@ function createRoom(source, info, onClosed) {
 }
 
 // src/sdk.js
-var VERSION = "0.25.0";
+var VERSION = "0.26.0";
 var REQUIRED_PROTOCOL_VERSION = 1;
 var PLAYER_STATE_PROTOCOL_VERSION = 2;
 var SHARE_PROTOCOL_VERSION = 3;
@@ -2715,6 +2742,7 @@ var INVITE_PROTOCOL_VERSION = 13;
 var SHOP_LOTTERY_PROTOCOL_VERSION = 15;
 var SIGN_IN_PROTOCOL_VERSION = 16;
 var SERVER_TIME_PROTOCOL_VERSION = 16;
+var NOTIFICATIONS_PROTOCOL_VERSION = 17;
 var SHOP_SKU_PATTERN = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
 var SHOP_ACK_MAX_IDS = 100;
 var UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -2782,6 +2810,20 @@ function createGRush(options = {}) {
   };
   const time = {
     getServerTime: () => mapped("app.getServerTime", void 0, required(serverTimeOf), SERVER_TIME_PROTOCOL_VERSION)
+  };
+  const notifications = {
+    schedule: (key) => mapped(
+      "notifications.schedule",
+      { key },
+      required(notificationScheduleOf),
+      NOTIFICATIONS_PROTOCOL_VERSION
+    ),
+    cancel: (key) => mapped(
+      "notifications.cancel",
+      { key },
+      required(notificationScheduleOf),
+      NOTIFICATIONS_PROTOCOL_VERSION
+    )
   };
   const leaderboards = {
     list: () => mapped("leaderboard.list", void 0, listOf(leaderboardDefinitionOf)),
@@ -3117,6 +3159,7 @@ function createGRush(options = {}) {
     protocolVersion: () => backend().protocolVersion(),
     player,
     time,
+    notifications,
     leaderboards,
     playerState,
     inbox,

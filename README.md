@@ -17,7 +17,7 @@ git submodule add https://github.com/gamerush-jp/grush-sdk-js.git vendor/grush-s
 ```
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.25.0/grush-sdk.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.26.0/grush-sdk.js"></script>
 ```
 
 CDN から読むときは版を固定すること（`@main` だと、アップロード済みのビルドの挙動が後から変わる）。
@@ -56,7 +56,7 @@ CDN から読むときは版を固定すること（`@main` だと、アップ�
 型（`grush-sdk.d.ts`）が入っているので、別のパッケージは要らない。npm には出していないので、GitHub から版を固定して入れる。
 
 ```bash
-npm install github:gamerush-jp/grush-sdk-js#v0.25.0
+npm install github:gamerush-jp/grush-sdk-js#v0.26.0
 ```
 
 ```ts
@@ -89,6 +89,7 @@ if (self.ok) console.log(self.value.pseudoId);
 | `GRush.player.getSelf()` / `requestProfile()` / `revokeProfile()` | `{ pseudoId, isGuest, profileConsent, isCreator, displayName, avatarUrl }`（`isCreator` は下記） |
 | `GRush.player.requestSignIn()` | `{ status: "opened" \| "alreadySignedIn" }`（ゲストにサインインのシートを出す。下記） |
 | `GRush.time.getServerTime()` | `{ serverTimeMs }`（サーバの時刻。下記） |
+| `GRush.notifications.schedule(key)` / `cancel(key)` | `{ key, scheduled }`（Studio で定めた通知の予約と取り消し。下記） |
 | `GRush.leaderboards.list()` | ランキング定義の配列（定義は Studio かビルドの `grush.json` で作者が宣言する） |
 | `GRush.leaderboards.submit(key, value, { metadata, operationId })` | `{ accepted, updated, value, rank, verified }` |
 | `GRush.leaderboards.top(key, { limit, offset })` / `aroundMe(key, { range })` / `friends(key, { limit })` | `{ key, title, entries, total, verified, ... }` |
@@ -115,7 +116,7 @@ if (self.ok) console.log(self.value.pseudoId);
 | `GRush.net.join({ mode, roomCode, targetRoomSize, maxPeers, topology, hostSelection })` | 部屋（下記） |
 | `GRush.net.invite()` | `{ status: "sent" \| "cancelled", count }`（今いる部屋へフレンドを招く。下記） |
 
-失敗時の `code` は `unsupported` / `unavailable` / `timeout` / `rateLimited`（`retryAfterMs` 付き）/ `signInRequired` / `consentDeclined` / `invalidParams` / `conflict`（クラウドセーブの版ずれ）/ `previewRequired`（`onPreview` を購読せずに他プレイヤーの公開状態を読んだ）/ `internal`。
+失敗時の `code` は `unsupported` / `unavailable` / `timeout` / `rateLimited`（`retryAfterMs` 付き）/ `signInRequired` / `consentDeclined` / `invalidParams` / `conflict`（クラウドセーブの版ずれ）/ `previewRequired`（`onPreview` を購読せずに他プレイヤーの公開状態を読んだ）/ `notificationNotFound`（Studio で定めていない通知の `key`）/ `internal`。
 
 集約が `sum` のランキングへ投稿を再送するときは、必ず同じ `operationId` を渡すこと。渡さないと二重に加算される。
 
@@ -166,6 +167,24 @@ if (now.ok && isNewDay(lastBonusAt, now.value.serverTimeMs)) giveDailyBonus(now.
 - 読めなかったときに端末の時計で答えることはしない。サーバへ届かないときは `unavailable`、古い GameRush（`protocolVersion` 16 未満）と GameRush の外では `unsupported`。判定を後回しにするか、時計を使わない遊び方へ切り替える
 - 2 秒に 1 回より多く呼ぶと（続けて 3 回までは通る）`rateLimited`。毎フレーム読むなら、読んだ値と `performance.now()` の差を持って見積もる
 - モックは端末の時計を返す
+
+### 通知の予約
+
+GameRush の Studio で定めた通知（決まった文面と、送る時機）を、ゲームの中から予約・取り消す。送る時機は「遊んでから N 時間後」「翌日の H 時（プレイヤーの地域の時刻）」「ランキングの順位が変わったとき」から選び、文面は言語ごとに 60 文字まで書ける。
+
+```js
+// スタミナを使い切ったら、回復する頃に知らせる（Studio で key "stamina"・「遊んでから 3 時間後」と定める）
+await GRush.notifications.schedule("stamina");
+// 回復を待たずに遊び直したら取り消す
+await GRush.notifications.cancel("stamina");
+```
+
+- 時間の契機は、そのゲームを最後に遊んだ時刻と `schedule` を呼んだ時刻の遅いほうから数える。`schedule` を呼ばなくても、遊んだ人には定めた通知が届く。`schedule` は起点を今に進め、`cancel` で取り消した通知を戻す
+- `cancel` した通知は、次に `schedule` を呼ぶまでそのプレイヤーへ届かない
+- 届くのは、サインインしていてアプリで通知を有効にしている、直近 14 日以内に遊んだプレイヤーだけ。同じゲームからは 1 人に 24 時間で 1 通まで。届いたかどうかはゲームには分からない
+- ゲストは `signInRequired`、Studio で定めていない `key` は `notificationNotFound`、形の合わない `key`（英小文字・数字・`_`・`-` の 32 文字まで）は `invalidParams`、古い GameRush（`protocolVersion` 17 未満）と GameRush の外では `unsupported`
+- 2 秒に 1 回より多く呼ぶと（続けて 5 回までは通る）`rateLimited`
+- モックは `GRush.mock.config.notifications`（既定は空）に置いた `key` だけを受け、通知は送らない
 
 ### クラウドセーブ
 

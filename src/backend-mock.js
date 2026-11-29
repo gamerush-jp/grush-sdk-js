@@ -11,8 +11,8 @@ const MANIFEST_TIMEOUT_MS = 3000;
 // How many analytics events mock.analyticsEvents() keeps, newest last.
 export const MOCK_ANALYTICS_MAX_EVENTS = 200;
 // The newest protocol the mock implements (playerState.onPreview needs 10, shop needs 12, invites need 13,
-// lotteries in the shop need 15, the sign-in prompt and the server time need 16).
-const MOCK_PROTOCOL_VERSION = 16;
+// lotteries in the shop need 15, the sign-in prompt and the server time need 16, notifications need 17).
+const MOCK_PROTOCOL_VERSION = 17;
 // The most friends one invite sheet lets the player pick, as in GameRush.
 const INVITE_MAX_RECIPIENTS = 30;
 // The same rules GameRush applies to the mode and the room code of an invite.
@@ -21,6 +21,8 @@ const INVITE_ROOM_CODE_PATTERN = /^[A-Za-z0-9]{4,12}$/;
 
 const STORAGE_KEY = "grush-sdk-mock";
 const SLOT_PATTERN = /^[A-Za-z0-9._:-]{1,64}$/;
+// The same rule GameRush applies to the key of a notification the author defines in the Studio.
+const NOTIFICATION_KEY_PATTERN = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 const PLAYER_STATE_MAX_BYTES = 4 * 1024;
 const SAMPLE_DEFAULT_COUNT = 10;
 const SAMPLE_MAX_COUNT = 20;
@@ -130,6 +132,7 @@ export function defaultMockConfig() {
     shopProducts: [],
     shopPurchaseStatus: "redirecting",
     shopLotteryDraw: null,
+    notifications: [],
   };
 }
 
@@ -604,6 +607,23 @@ export function createMockBackend(config) {
     return true;
   }
 
+  // The notifications of mock.config.notifications stand for the ones defined in the Studio. The mock keeps
+  // whether each is scheduled and never delivers one.
+  const notificationStates = new Map();
+  function notificationSchedule(key, scheduled) {
+    if (typeof key !== "string" || !NOTIFICATION_KEY_PATTERN.test(key)) {
+      return invalid("key must be a notification key defined in the GameRush Studio.");
+    }
+    if (!config.signedIn)
+      return failure(CODES.signInRequired, "Sign-in is required for notifications.");
+    const defined = Array.isArray(config.notifications) ? config.notifications : [];
+    if (!defined.includes(key)) {
+      return failure(CODES.notificationNotFound, `No notification is defined for key "${key}".`);
+    }
+    notificationStates.set(key, scheduled);
+    return ok({ key, scheduled });
+  }
+
   function fromBoard(outcome, pick) {
     return outcome.error ? invalid(outcome.error) : ok(pick(outcome));
   }
@@ -620,6 +640,8 @@ export function createMockBackend(config) {
     "player.requestSignIn": () => ok({ status: config.signedIn ? "alreadySignedIn" : "opened" }),
     // The mock's server is this device, so the device clock stands in for the server clock.
     "app.getServerTime": () => ok({ serverTimeMs: Date.now() }),
+    "notifications.schedule": (p) => notificationSchedule(p.key, true),
+    "notifications.cancel": (p) => notificationSchedule(p.key, false),
     "leaderboard.list": () => ok(leaderboards.list()),
     "leaderboard.submit": (p) =>
       fromBoard(leaderboards.submit(p.key, p.value, p.metadata, p.operationId), (o) => o.result),
@@ -698,6 +720,7 @@ export function createMockBackend(config) {
       social.reset();
       cloudSaves.clear();
       localSaves.clear();
+      notificationStates.clear();
       analyticsEvents = [];
       analyticsWarned.clear();
       myState = null;
