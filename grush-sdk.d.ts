@@ -494,6 +494,16 @@ export type GRushInviteStatus = "sent" | "cancelled";
 export type GRushInviteResult = { status: GRushInviteStatus; count: number };
 
 /**
+ * `player.requestSignIn` の結果。`"opened"` はゲストにサインインのシートを出した、`"alreadySignedIn"` はサインイン済みで
+ * シートを出さなかった。
+ */
+export type GRushSignInStatus = "opened" | "alreadySignedIn";
+export type GRushSignInResult = { status: GRushSignInStatus };
+
+/** `time.getServerTime` の結果。`serverTimeMs` は GameRush のサーバの UNIX 時刻（ミリ秒）。 */
+export type GRushServerTime = { serverTimeMs: number };
+
+/**
  * 分析イベントの custom field。3つまで。キーは英数字と `_` で 32 文字まで。値は1行のテキストで
  * 40 文字（コードポイント）まで。改行と制御文字は空白に直してから数え、直した結果が空の値は拒まれる。
  */
@@ -770,6 +780,29 @@ export interface GRushSdk {
     getSelf(): Promise<GRushResult<GRushPlayer>>;
     requestProfile(): Promise<GRushResult<GRushPlayer>>;
     revokeProfile(): Promise<GRushResult<GRushPlayer>>;
+    /**
+     * ゲストに GameRush のサインインのシートを出す。シートを出したら `"opened"` で、サインイン済みならシートを出さずに
+     * `"alreadySignedIn"` で、どちらもすぐ解決する。シートの答えは待たない。プレイヤーがサインインすると GameRush は
+     * ページを読み込み直し、ゲームは最初から起動し直すので、サインインできたかはこの結果では分からない。次の起動で
+     * `getSelf()` の `isGuest` を見る。呼ぶ前にセーブしておく。
+     * プレイヤーの操作（「サインインして続ける」のボタンなど）に応えて呼ぶ。ゲームのスライドが前面にないとき・
+     * プレイヤーが別の画面（閲覧など）を見ているとき・ほかのシートが出ているときは `unavailable`。プレイヤーがシートを
+     * サインインせずに閉じてから 3 分の間と、10 秒に 1 回より多く呼んだときは `rateLimited` で、待つ時間が分かれば
+     * `retryAfterMs` が入る。シートを出せない面（埋め込みなど）と `protocolVersion` 16 未満の GameRush と
+     * GameRush の外では `unsupported`。
+     */
+    requestSignIn(): Promise<GRushResult<GRushSignInResult>>;
+  };
+  time: {
+    /**
+     * GameRush のサーバの今の時刻を読む。端末の時計を進めても変わらないので、ログインボーナスや日替わりの判定に使う。
+     * 呼ぶたびにサーバへ問い合わせ、往復の時間の半分を足した値を返す。誤差は往復の時間の半分まで。
+     * 読めなかったときに端末の時計で答えることはしない。サーバへ届かないときは `unavailable`、2 秒に 1 回より多く
+     * 呼ぶと（続けて 3 回までは通る）`rateLimited`、`protocolVersion` 16 未満の GameRush と GameRush の外では
+     * `unsupported`。読んだ値と端末の時計（`performance.now()` など、端末の時計の変更で動かないもの）との差を持てば、
+     * 毎回問い合わせずに今の時刻を見積もれる。
+     */
+    getServerTime(): Promise<GRushResult<GRushServerTime>>;
   };
   leaderboards: {
     list(): Promise<GRushResult<GRushLeaderboardDefinition[]>>;

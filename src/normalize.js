@@ -243,6 +243,23 @@ function launchInviteOf(raw) {
   return { mode, roomCode };
 }
 
+// Only the two statuses GameRush answers with are read. Anything else is unreadable rather than guessed.
+export function signInResultOf(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  return raw.status === "opened" || raw.status === "alreadySignedIn"
+    ? { status: raw.status }
+    : null;
+}
+
+export function serverTimeOf(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const value = raw.serverTimeMs;
+  // Same reading as the Unity and Godot SDKs: a positive time, rounded to whole milliseconds.
+  return typeof value === "number" && Number.isFinite(value) && value > 0
+    ? { serverTimeMs: Math.round(value) }
+    : null;
+}
+
 // Sent only when the status is "sent" and the count is a positive integer; any other object reads as cancelled,
 // as in the Unity and Godot SDKs. A non-object answer is unreadable (internal).
 export function inviteResultOf(raw) {

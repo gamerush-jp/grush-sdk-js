@@ -46,7 +46,9 @@ GameRush（https://gamerush.jp）は、ブラウザで動くゲームを縦の�
 | [share.md](docs/share.md) | スクショや画像を添えて共有するとき・共有リンクに起動パラメータを載せるとき |
 | [locale.md](docs/locale.md) | ゲームの文言をプレイヤーの言語に合わせるとき |
 | [launch-params.md](docs/launch-params.md) | 共有リンクや招待から開かれたときに渡る値を読むとき |
+| [server-time.md](docs/server-time.md) | ログインボーナスや日替わりのように、端末の時計を進めても変わらない時刻で判定するとき |
 | [creator.md](docs/creator.md) | 遊んでいるのがゲームの作者本人かで振る舞いを変えるとき |
+| [sign-in.md](docs/sign-in.md) | ゲストのプレイヤーにサインインを勧めるとき |
 | [shop.md](docs/shop.md) | ゲーム内アイテムを売る・購入を受け取るとき |
 | [testing.md](docs/testing.md) | GameRush の外（エディタ・手元のサーバ）で SDK の呼び出しを試すとき。モックの振る舞い |
 | [build-settings.md](docs/build-settings.md) | Unity・Godot の SDK のメニューやコマンドラインで、推奨設定のビルドを作るとき |

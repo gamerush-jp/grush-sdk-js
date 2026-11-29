@@ -17,7 +17,7 @@ git submodule add https://github.com/gamerush-jp/grush-sdk-js.git vendor/grush-s
 ```
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.24.1/grush-sdk.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.25.0/grush-sdk.js"></script>
 ```
 
 CDN から読むときは版を固定すること（`@main` だと、アップロード済みのビルドの挙動が後から変わる）。
@@ -56,7 +56,7 @@ CDN から読むときは版を固定すること（`@main` だと、アップ�
 型（`grush-sdk.d.ts`）が入っているので、別のパッケージは要らない。npm には出していないので、GitHub から版を固定して入れる。
 
 ```bash
-npm install github:gamerush-jp/grush-sdk-js#v0.24.1
+npm install github:gamerush-jp/grush-sdk-js#v0.25.0
 ```
 
 ```ts
@@ -87,6 +87,8 @@ if (self.ok) console.log(self.value.pseudoId);
 | 呼び出し | 返る `value` |
 |---|---|
 | `GRush.player.getSelf()` / `requestProfile()` / `revokeProfile()` | `{ pseudoId, isGuest, profileConsent, isCreator, displayName, avatarUrl }`（`isCreator` は下記） |
+| `GRush.player.requestSignIn()` | `{ status: "opened" \| "alreadySignedIn" }`（ゲストにサインインのシートを出す。下記） |
+| `GRush.time.getServerTime()` | `{ serverTimeMs }`（サーバの時刻。下記） |
 | `GRush.leaderboards.list()` | ランキング定義の配列（定義は Studio かビルドの `grush.json` で作者が宣言する） |
 | `GRush.leaderboards.submit(key, value, { metadata, operationId })` | `{ accepted, updated, value, rank, verified }` |
 | `GRush.leaderboards.top(key, { limit, offset })` / `aroundMe(key, { range })` / `friends(key, { limit })` | `{ key, title, entries, total, verified, ... }` |
@@ -130,6 +132,40 @@ if (self.ok && self.value.isCreator) showDebugMenu();
 - ゲストは常に `false`
 - 共同制作者を承諾したとき・外したときは、反映に最大 30 秒ほどかかる
 - モックは既定で `true`。`GRush.mock.config.isCreator = false` で作者でない人として試せる（`signedIn: false` では常に `false`）
+
+### サインインを促す
+
+ゲストに GameRush のサインインのシートを出す。「サインインして続ける」のような、プレイヤーが押したボタンに応えて呼ぶ。
+
+```js
+const self = await GRush.player.getSelf();
+if (self.ok && self.value.isGuest) {
+  await saveProgress();
+  const asked = await GRush.player.requestSignIn();
+  if (!asked.ok && asked.code === "rateLimited") showLater(asked.retryAfterMs);
+}
+```
+
+- シートを出したら `"opened"`、サインイン済みならシートを出さずに `"alreadySignedIn"` で、どちらもすぐ返る。シートの答えは待たない
+- **サインインできたかは結果では分からない。** プレイヤーがサインインすると GameRush はページを読み込み直し、ゲームは最初から起動し直す。次の起動で `getSelf()` の `isGuest` を見る。読み込み直す前にセーブしておく
+- ゲームのスライドが前面にないとき・プレイヤーが別の画面（閲覧など）を見ているとき・ほかのシートが出ているときは `unavailable`
+- プレイヤーがシートをサインインせずに閉じてから 3 分の間と、10 秒に 1 回より多く呼んだときは `rateLimited`（`retryAfterMs` 付き）。断られた人へ何度も出さない
+- シートを出せない面（埋め込みなど）・古い GameRush（`protocolVersion` 16 未満）・GameRush の外では `unsupported`
+- モックはシートを出さず、`GRush.mock.config.signedIn` が `false` なら `"opened"`、`true` なら `"alreadySignedIn"` を返す
+
+### サーバの時刻
+
+端末の時計を進めても変わらない、GameRush のサーバの時刻を読む。ログインボーナスや日替わりの判定に使う。
+
+```js
+const now = await GRush.time.getServerTime();
+if (now.ok && isNewDay(lastBonusAt, now.value.serverTimeMs)) giveDailyBonus(now.value.serverTimeMs);
+```
+
+- `serverTimeMs` は UNIX 時刻のミリ秒。呼ぶたびにサーバへ問い合わせ、往復の時間の半分を足して返す。誤差は往復の時間の半分まで
+- 読めなかったときに端末の時計で答えることはしない。サーバへ届かないときは `unavailable`、古い GameRush（`protocolVersion` 16 未満）と GameRush の外では `unsupported`。判定を後回しにするか、時計を使わない遊び方へ切り替える
+- 2 秒に 1 回より多く呼ぶと（続けて 3 回までは通る）`rateLimited`。毎フレーム読むなら、読んだ値と `performance.now()` の差を持って見積もる
+- モックは端末の時計を返す
 
 ### クラウドセーブ
 

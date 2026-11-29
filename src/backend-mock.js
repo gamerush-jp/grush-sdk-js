@@ -11,8 +11,8 @@ const MANIFEST_TIMEOUT_MS = 3000;
 // How many analytics events mock.analyticsEvents() keeps, newest last.
 export const MOCK_ANALYTICS_MAX_EVENTS = 200;
 // The newest protocol the mock implements (playerState.onPreview needs 10, shop needs 12, invites need 13,
-// lotteries in the shop need 15).
-const MOCK_PROTOCOL_VERSION = 15;
+// lotteries in the shop need 15, the sign-in prompt and the server time need 16).
+const MOCK_PROTOCOL_VERSION = 16;
 // The most friends one invite sheet lets the player pick, as in GameRush.
 const INVITE_MAX_RECIPIENTS = 30;
 // The same rules GameRush applies to the mode and the room code of an invite.
@@ -615,6 +615,11 @@ export function createMockBackend(config) {
       writeStored({ consent: false });
       return ok(playerWire());
     },
+    // The mock has no sign-in sheet. A guest gets "opened" as from GameRush, and stays a guest until
+    // mock.config.signedIn is changed.
+    "player.requestSignIn": () => ok({ status: config.signedIn ? "alreadySignedIn" : "opened" }),
+    // The mock's server is this device, so the device clock stands in for the server clock.
+    "app.getServerTime": () => ok({ serverTimeMs: Date.now() }),
     "leaderboard.list": () => ok(leaderboards.list()),
     "leaderboard.submit": (p) =>
       fromBoard(leaderboards.submit(p.key, p.value, p.metadata, p.operationId), (o) => o.result),

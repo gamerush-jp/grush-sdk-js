@@ -7,6 +7,7 @@ import GRush, {
   type GRushShopDuplicatePolicy,
   type GRushShopItemType,
   type GRushShopOwnedGrant,
+  type GRushSignInStatus,
   type JsonValue,
 } from "../grush-sdk";
 
@@ -83,6 +84,15 @@ async function useSdk(): Promise<void> {
   void inviteCount;
   // @ts-expect-error invite takes no room; GameRush invites to the room the player is in.
   await GRush.net.invite({ roomCode: "ABCD23" });
+
+  const asked = await GRush.player.requestSignIn();
+  const signInStatus: GRushSignInStatus | null = asked.ok ? asked.value.status : null;
+  const waitMs: number | undefined = asked.ok ? undefined : asked.retryAfterMs;
+  void signInStatus;
+  void waitMs;
+  const serverNow = await GRush.time.getServerTime();
+  const serverTimeMs: number = serverNow.ok ? serverNow.value.serverTimeMs : 0;
+  void serverTimeMs;
 
   const loaded = await GRush.cloudSave.load("default", { fallback: "local" });
   if (loaded.ok && loaded.value) {

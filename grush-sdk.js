@@ -1,4 +1,4 @@
-/*! GameRush SDK for JavaScript v0.24.1
+/*! GameRush SDK for JavaScript v0.25.0
  * Docs: https://gamerush.jp/sdk
  * Source: https://github.com/gamerush-jp/grush-sdk-js
  * Issues: https://github.com/gamerush-jp/grush-sdk-js/issues
@@ -1466,7 +1466,7 @@
   // src/backend-mock.js
   var MANIFEST_TIMEOUT_MS = 3e3;
   var MOCK_ANALYTICS_MAX_EVENTS = 200;
-  var MOCK_PROTOCOL_VERSION = 15;
+  var MOCK_PROTOCOL_VERSION = 16;
   var INVITE_MAX_RECIPIENTS = 30;
   var INVITE_MODE_PATTERN = /^[A-Za-z0-9._:-]{1,32}$/;
   var INVITE_ROOM_CODE_PATTERN = /^[A-Za-z0-9]{4,12}$/;
@@ -1967,6 +1967,11 @@
         writeStored({ consent: false });
         return ok(playerWire());
       },
+      // The mock has no sign-in sheet. A guest gets "opened" as from GameRush, and stays a guest until
+      // mock.config.signedIn is changed.
+      "player.requestSignIn": () => ok({ status: config.signedIn ? "alreadySignedIn" : "opened" }),
+      // The mock's server is this device, so the device clock stands in for the server clock.
+      "app.getServerTime": () => ok({ serverTimeMs: Date.now() }),
       "leaderboard.list": () => ok(leaderboards.list()),
       "leaderboard.submit": (p) => fromBoard(leaderboards.submit(p.key, p.value, p.metadata, p.operationId), (o) => o.result),
       "leaderboard.top": (p) => fromBoard(leaderboards.page(p.key, p, false), (o) => o.page),
@@ -2110,6 +2115,8 @@
     "player.getSelf": (apis) => apis.Player?.getSelf(),
     "player.requestProfile": (apis) => apis.Player?.requestProfile(),
     "player.revokeProfile": (apis) => apis.Player?.revokeProfile(),
+    "player.requestSignIn": (apis) => apis.Player?.requestSignIn?.(),
+    "app.getServerTime": (apis) => apis.Time?.getServerTime?.(),
     "leaderboard.list": (apis) => apis.Leaderboards?.list(),
     "leaderboard.submit": (apis, p) => apis.Leaderboards?.submit(p.key, p.value, p.metadata, p.operationId),
     "leaderboard.top": (apis, p) => apis.Leaderboards?.top(p.key, p),
@@ -2162,6 +2169,7 @@
   function currentApis() {
     return {
       Player: runtimeApi("Player"),
+      Time: runtimeApi("Time"),
       Leaderboards: runtimeApi("Leaderboards"),
       PlayerState: runtimeApi("PlayerState"),
       Net: runtimeApi("Net"),
@@ -2436,6 +2444,15 @@
     if (typeof mode !== "string" || !mode || typeof roomCode !== "string" || !roomCode) return null;
     return { mode, roomCode };
   }
+  function signInResultOf(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    return raw.status === "opened" || raw.status === "alreadySignedIn" ? { status: raw.status } : null;
+  }
+  function serverTimeOf(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const value = raw.serverTimeMs;
+    return typeof value === "number" && Number.isFinite(value) && value > 0 ? { serverTimeMs: Math.round(value) } : null;
+  }
   function inviteResultOf(raw) {
     if (!raw || typeof raw !== "object") return null;
     const sent = raw.status === "sent" && Number.isInteger(raw.count) && raw.count > 0;
@@ -2680,7 +2697,7 @@
   }
 
   // src/sdk.js
-  var VERSION = "0.24.1";
+  var VERSION = "0.25.0";
   var REQUIRED_PROTOCOL_VERSION = 1;
   var PLAYER_STATE_PROTOCOL_VERSION = 2;
   var SHARE_PROTOCOL_VERSION = 3;
@@ -2697,6 +2714,8 @@
   var SHOP_PROTOCOL_VERSION = 12;
   var INVITE_PROTOCOL_VERSION = 13;
   var SHOP_LOTTERY_PROTOCOL_VERSION = 15;
+  var SIGN_IN_PROTOCOL_VERSION = 16;
+  var SERVER_TIME_PROTOCOL_VERSION = 16;
   var SHOP_SKU_PATTERN = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
   var SHOP_ACK_MAX_IDS = 100;
   var UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -2759,7 +2778,11 @@
     const player = {
       getSelf: playerCall("player.getSelf"),
       requestProfile: playerCall("player.requestProfile"),
-      revokeProfile: playerCall("player.revokeProfile")
+      revokeProfile: playerCall("player.revokeProfile"),
+      requestSignIn: () => mapped("player.requestSignIn", void 0, required(signInResultOf), SIGN_IN_PROTOCOL_VERSION)
+    };
+    const time = {
+      getServerTime: () => mapped("app.getServerTime", void 0, required(serverTimeOf), SERVER_TIME_PROTOCOL_VERSION)
     };
     const leaderboards = {
       list: () => mapped("leaderboard.list", void 0, listOf(leaderboardDefinitionOf)),
@@ -3094,6 +3117,7 @@
       },
       protocolVersion: () => backend().protocolVersion(),
       player,
+      time,
       leaderboards,
       playerState,
       inbox,

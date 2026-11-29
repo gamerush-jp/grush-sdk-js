@@ -17,11 +17,13 @@ import {
   ownedShopGrantOf,
   playerOf,
   playerStateOf,
+  serverTimeOf,
   shareResultOf,
   shopGrantOf,
   shopPendingEventOf,
   shopProductsOf,
   shopPurchaseOf,
+  signInResultOf,
   submitResultOf,
   tradeOf,
   tradePageOf,
@@ -30,7 +32,7 @@ import {
 import { CODES, failure, ok, unsupported } from "./result.js";
 import { createRoom } from "./room.js";
 
-export const VERSION = "0.24.1";
+export const VERSION = "0.25.0";
 const REQUIRED_PROTOCOL_VERSION = 1;
 const PLAYER_STATE_PROTOCOL_VERSION = 2;
 const SHARE_PROTOCOL_VERSION = 3;
@@ -55,6 +57,11 @@ const INVITE_PROTOCOL_VERSION = 13;
 // Lotteries among the shop's products. An older runtime never hands one over; a lottery from it is left out,
 // since it would come without the odds a lottery is never sold without.
 const SHOP_LOTTERY_PROTOCOL_VERSION = 15;
+// player.requestSignIn. Older runtimes cannot open the sign-in sheet.
+const SIGN_IN_PROTOCOL_VERSION = 16;
+// time.getServerTime. Older runtimes cannot read the server clock, and the SDK never answers with the device
+// clock instead.
+const SERVER_TIME_PROTOCOL_VERSION = 16;
 // The sku rule GameRush applies when the author registers a product. A sku that cannot exist is rejected
 // here instead of reaching GameRush.
 const SHOP_SKU_PATTERN = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
@@ -135,6 +142,13 @@ export function createGRush(options = {}) {
     getSelf: playerCall("player.getSelf"),
     requestProfile: playerCall("player.requestProfile"),
     revokeProfile: playerCall("player.revokeProfile"),
+    requestSignIn: () =>
+      mapped("player.requestSignIn", undefined, required(signInResultOf), SIGN_IN_PROTOCOL_VERSION),
+  };
+
+  const time = {
+    getServerTime: () =>
+      mapped("app.getServerTime", undefined, required(serverTimeOf), SERVER_TIME_PROTOCOL_VERSION),
   };
 
   const leaderboards = {
@@ -535,6 +549,7 @@ export function createGRush(options = {}) {
     },
     protocolVersion: () => backend().protocolVersion(),
     player,
+    time,
     leaderboards,
     playerState,
     inbox,
