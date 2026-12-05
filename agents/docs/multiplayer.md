@@ -16,7 +16,7 @@
 - 定員・形・ホストの選び方のどれかを渡した `join` は、`protocolVersion` 11 未満の GameRush では部屋へ入らずに `Unsupported` を返します。Unity は `GRush.IsRoomConfigAvailable` で前もって確かめられます。
 - 定員と形を知らない古い版のアプリでは、定員と形が無視され、既定の部屋（8 人の `mesh`）へ入ります。定員を無視した `join` は目安の人数を既定の定員 8 で確かめるので、目安に 9 以上を渡すと `InvalidParams` で失敗します。目安が 8 以下なら失敗しないので、入った部屋の実際の定員と形は、`join` の結果の部屋で確かめてください。`protocolVersion` 11 未満の GameRush と、定員と形を伝えない部屋では、8 と `mesh` です。`roomCode` で指定した部屋が違う定員か形で既にあるときは、`InvalidParams` で失敗します（部屋は `roomMismatch` で断ります）。
 - 定員・形・ホストの選び方を渡せるのは、Unity `v1.16.0`・Godot `v1.13.0`・JavaScript `v0.15.0` 以降の SDK です。
-- フレンドが居る部屋を優先することもできます。JavaScript は `GRush.net.join({ mode: "arena", preferFriends: true })`、Unity は `GRush.Net.JoinAsync(new GRushJoinOptions { Mode = "arena", PreferFriends = true })`、Godot は `GRush.net.join_with({"mode": "arena", "prefer_friends": true})` です。GameRush は、同じ `mode` と定員と形の部屋のうち、相互フォローの相手が今居て席のある部屋を優先して選びます。プロフィールをゲームに見せない設定の人は、相手にしません。`targetRoomSize` を渡したときは、目安に届いていない部屋だけを優先します。省略すると `false` で、ふだんの選び方です。
+- フレンドが居る部屋を優先することもできます。JavaScript は `GRush.net.join({ mode: "arena", preferFriends: true })`、Unity は `GRush.Net.JoinAsync(new GRushJoinOptions { Mode = "arena", PreferFriends = true })`、Godot は `GRush.net.join_with({"mode": "arena", "prefer_friends": true})` です。GameRush は、同じ `mode` と定員と形の部屋のうち、相互フォローの相手が今居て席のある部屋を優先して選びます。プロフィールをゲームに見せない設定の人は相手にせず、自分がその設定のときもフレンドを優先しません。`targetRoomSize` を渡したときは、目安に届いていない部屋だけを優先します。省略すると `false` で、ふだんの選び方です。
 - 相互フォローの相手が居る部屋が無いとき、ゲストのとき、`roomCode` か招待で部屋を指定したときは、フレンド優先を無視してふだんの選び方で入ります。どれも失敗にはなりません。真偽値でない値は `InvalidParams` です。
 - 誰がフレンドかはゲームへ返りません。`join` の結果にも部屋にもフレンドの情報は無く、ゲームが見るのは部屋の参加者の一覧だけです。
 - フレンド優先を渡せるのは、Unity `v1.26.0`・Godot `v1.23.0`・JavaScript `v0.27.0` 以降の SDK です。`protocolVersion` によらず渡せ、フレンド優先を知らない古い版のアプリでは無視されて、ふだんの選び方で入ります。
