@@ -8,7 +8,7 @@
 
 ### 導入
 
-Package Manager の **Add package from git URL...** に `https://github.com/gamerush-jp/grush-sdk-unity.git#v1.25.0` を入れてください。`#` の後ろが版で、新しい版へ上げるときはここを書き換えます。Unity 2021.3 以降、ビルドターゲットは WebGL です。パッケージ識別子は `cc.gamerush.sdk` です（ソースは [grush-sdk-unity](https://github.com/gamerush-jp/grush-sdk-unity)）。
+Package Manager の **Add package from git URL...** に `https://github.com/gamerush-jp/grush-sdk-unity.git#v1.26.0` を入れてください。`#` の後ろが版で、新しい版へ上げるときはここを書き換えます。Unity 2021.3 以降、ビルドターゲットは WebGL です。パッケージ識別子は `cc.gamerush.sdk` です（ソースは [grush-sdk-unity](https://github.com/gamerush-jp/grush-sdk-unity)）。
 
 入れると **GameRush** メニューが増え、Unity から出ずにログインしてビルドを上げられます（[Unity Editor からアップロードする](editor-upload.md#editor-upload)）。
 
@@ -60,7 +60,7 @@ if (arena.Ok) Debug.Log(arena.Value.MaxPeers + " " + arena.Value.Topology);
 | `GRushPeer` | `Index` / `PseudoId` / `DisplayName` / `AvatarUrl`（表示名とアイコンは、その相手が GameRush の設定で表示をオフにしていないときだけ入る。設定オフとゲストでは `null`） |
 | `GRushMessage` | `From` / `Channel` / `Seq` / `Payload` / `IsStale` |
 | `GRushRoom` | `LocalPeerId` / `HostPeerId` / `IsHost` / `Peers` / `MaxPeers` / `Topology` / `Stats.Transport` / `RoomCode` / `RoomEpoch` |
-| `GRushJoinOptions` | `Mode` / `RoomCode` / `TargetRoomSize` / `MaxPeers`（1〜100。0 は未指定で 8）/ `Topology`（`GRushTopology.Mesh`・`Hub`。`null` は未指定で `Mesh`）/ `HostSelection`（`GRushHostSelection.Auto` で GameRush がホストを選ぶ）。`GRush.Net.JoinAsync(options)` に渡す |
+| `GRushJoinOptions` | `Mode` / `RoomCode` / `TargetRoomSize` / `MaxPeers`（1〜100。0 は未指定で 8）/ `Topology`（`GRushTopology.Mesh`・`Hub`。`null` は未指定で `Mesh`）/ `HostSelection`（`GRushHostSelection.Auto` で GameRush がホストを選ぶ）/ `PreferFriends`（`true` でフレンドが居る部屋を優先する）。`GRush.Net.JoinAsync(options)` に渡す |
 
 `MaxPeers`・`Topology`・`HostSelection` のどれかを渡すと、`GRush.RoomConfigProtocolVersion`（11）が要り、`GRush.IsRoomConfigAvailable` が `false` の GameRush では部屋へ入らずに `Unsupported` が返ります。`hub` の部屋で送れる宛先と送信の上限は [リアルタイムマルチプレイ](multiplayer.md#multiplayer) にあります。
 

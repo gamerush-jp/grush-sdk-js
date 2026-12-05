@@ -290,6 +290,20 @@ test("mock rooms take the capacity and topology GameRush takes", async () => {
   assert.equal(hub.topology, "hub");
 });
 
+test("the mock takes preferFriends as a boolean and joins the usual way", async () => {
+  sdk.mock.reset();
+  const room = (await sdk.net.join({ mode: "arena", preferFriends: true })).value;
+  assert.equal(room.roomCode, "MOCKROOM");
+  assert.equal((await sdk.net.join({ mode: "arena", preferFriends: false })).ok, true);
+  for (const preferFriends of ["true", 1, null]) {
+    assert.equal(
+      (await sdk.net.join({ mode: "arena", preferFriends })).code,
+      "invalidParams",
+      String(preferFriends),
+    );
+  }
+});
+
 test("the room's capacity bounds the mock room, and config.maxPeers can make it smaller", async () => {
   sdk.mock.reset();
   const bots = Array.from({ length: 11 }, (_, n) => sdk.mock.addPeer(`Bot ${n}`));

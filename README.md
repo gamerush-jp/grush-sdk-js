@@ -17,7 +17,7 @@ git submodule add https://github.com/gamerush-jp/grush-sdk-js.git vendor/grush-s
 ```
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.26.0/grush-sdk.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.27.0/grush-sdk.js"></script>
 ```
 
 CDN から読むときは版を固定すること（`@main` だと、アップロード済みのビルドの挙動が後から変わる）。
@@ -56,7 +56,7 @@ CDN から読むときは版を固定すること（`@main` だと、アップ�
 型（`grush-sdk.d.ts`）が入っているので、別のパッケージは要らない。npm には出していないので、GitHub から版を固定して入れる。
 
 ```bash
-npm install github:gamerush-jp/grush-sdk-js#v0.26.0
+npm install github:gamerush-jp/grush-sdk-js#v0.27.0
 ```
 
 ```ts
@@ -113,7 +113,7 @@ if (self.ok) console.log(self.value.pseudoId);
 | `GRush.analytics.logCustomEvent(name, value = 1, { fields })` | `true` / `false`（同期） |
 | `GRush.analytics.logEconomyEvent(flowType, currency, amount, endingBalance, transactionType, { itemSku, fields })` | `true` / `false`（同期） |
 | `GRush.analytics.isAvailable()` | `true` / `false`（同期） |
-| `GRush.net.join({ mode, roomCode, targetRoomSize, maxPeers, topology, hostSelection })` | 部屋（下記） |
+| `GRush.net.join({ mode, roomCode, targetRoomSize, maxPeers, topology, hostSelection, preferFriends })` | 部屋（下記） |
 | `GRush.net.invite()` | `{ status: "sent" \| "cancelled", count }`（今いる部屋へフレンドを招く。下記） |
 
 失敗時の `code` は `unsupported` / `unavailable` / `timeout` / `rateLimited`（`retryAfterMs` 付き）/ `signInRequired` / `consentDeclined` / `invalidParams` / `conflict`（クラウドセーブの版ずれ）/ `previewRequired`（`onPreview` を購読せずに他プレイヤーの公開状態を読んだ）/ `notificationNotFound`（Studio で定めていない通知の `key`）/ `internal`。
@@ -493,6 +493,17 @@ if (joined.ok && joined.value.topology !== "hub") {
 - `maxPeers`・`topology`・`hostSelection` のどれかを渡すと、古い GameRush（`protocolVersion` 11 未満）では `unsupported`。`room.maxPeers` と `room.topology` は、`protocolVersion` 11 未満では 8 と `"mesh"`
 - 定員と形を知らない古い GameRush のアプリでは、定員と形が無視されて 8 人の `mesh` の部屋へ入る。このとき `targetRoomSize` に 9 以上を渡すと `invalidParams`。入った部屋は `room.maxPeers` と `room.topology` で確かめる
 
+#### フレンドが居る部屋を優先する
+
+```js
+const joined = await GRush.net.join({ mode: "arena", preferFriends: true });
+```
+
+- `preferFriends: true` を渡すと、GameRush が相互フォローの相手が居る部屋を優先して選ぶ。同じ `mode` と定員と形の部屋の中から選ぶ。省略と `false` は通常の振り分け
+- 相手の居る部屋が無いとき・ゲストのとき・`roomCode` か招待を渡したときは、通常の振り分けで入る。どれも失敗にならない
+- 誰が相手かはゲームへ返らない。`join` の結果にも `room` にも相手の情報は無く、ゲームが見るのは部屋の `peers` だけ
+- 真偽値でない値は `invalidParams`。フレンド優先を知らない古い GameRush のアプリでは、通常の振り分けで入る
+
 #### フレンドを部屋へ招く
 
 ```js
@@ -538,7 +549,7 @@ if (GRush.backend === "mock") {
 
 `GRush.mock.raiseRoomError(code, message)` は、自分がいる部屋に `error` を届ける（本番と同じく非同期で、部屋は閉じない）。部屋にいなければ `false` を返す。
 
-モックの `join` は GameRush と同じく、`mode`（英数字と `._:-` の1〜32文字）か `roomCode`（英数字の4〜12文字）の形が違うか、`maxPeers`・`topology` が上の規則に合わないか、`targetRoomSize` が 1〜定員の整数でなければ `invalidParams` で失敗する。部屋の人数の上限は、`join` の定員と `GRush.mock.config.maxPeers`（既定 100）の小さいほうで、部屋がその人数で埋まっていれば `unavailable` で失敗する。満員を試すときは `config.maxPeers` を小さくする。`addPeer` で作った相手は、最初の `join` の前なら、その `join` の定員と形の部屋に入る。`hub` の部屋では、ホスト以外の送信を GameRush と同じ宛先に限り、自分の送信がほかの宛先なら `error`（`"targetNotAllowed"`）を届ける（`addPeer` で作った相手の送信は黙って捨てる）。50ms ごとの束ねは再現せず、送信はすぐ届く。`hostSelection` は受け取るが、ホストはいつも番号の最も小さい参加者。
+モックの `join` は GameRush と同じく、`mode`（英数字と `._:-` の1〜32文字）か `roomCode`（英数字の4〜12文字）の形が違うか、`maxPeers`・`topology` が上の規則に合わないか、`targetRoomSize` が 1〜定員の整数でなければ `invalidParams` で失敗する。部屋の人数の上限は、`join` の定員と `GRush.mock.config.maxPeers`（既定 100）の小さいほうで、部屋がその人数で埋まっていれば `unavailable` で失敗する。満員を試すときは `config.maxPeers` を小さくする。`addPeer` で作った相手は、最初の `join` の前なら、その `join` の定員と形の部屋に入る。`hub` の部屋では、ホスト以外の送信を GameRush と同じ宛先に限り、自分の送信がほかの宛先なら `error`（`"targetNotAllowed"`）を届ける（`addPeer` で作った相手の送信は黙って捨てる）。50ms ごとの束ねは再現せず、送信はすぐ届く。`hostSelection` は受け取るが、ホストはいつも番号の最も小さい参加者。`preferFriends` は真偽値かだけを確かめ、通常の振り分けで入る。
 
 モックの部屋は1つなので、`roomCode` を渡さない `join` は次のように働く。今の部屋と定員か形が違えば、`addPeer` で作った相手を外して新しい部屋で始める（`roomCode` を渡したときは `invalidParams`）。今の部屋の人数が `targetRoomSize`（部屋の人数の上限のほうが小さければその上限）以上なら、`addPeer` で作った相手を外して `MOCKROOM2`、`MOCKROOM3` … の新しい部屋で始める。それより少なければ今の部屋へ入る。外された相手の `send` はどこへも届かない。部屋数の上限は無いので、GameRush で新しい部屋を作れないときの振り分けは再現しない。
 

@@ -33,7 +33,7 @@ import {
 import { CODES, failure, ok, unsupported } from "./result.js";
 import { createRoom } from "./room.js";
 
-export const VERSION = "0.26.0";
+export const VERSION = "0.27.0";
 const REQUIRED_PROTOCOL_VERSION = 1;
 const PLAYER_STATE_PROTOCOL_VERSION = 2;
 const SHARE_PROTOCOL_VERSION = 3;
@@ -521,6 +521,12 @@ export function createGRush(options = {}) {
       if (opts.targetRoomSize !== undefined) params.targetRoomSize = opts.targetRoomSize;
       // GameRush checks the values, so they are passed on as they are.
       for (const name of roomConfig) params[name] = opts[name];
+      // Friend-first matching needs no protocol version: an older runtime drops the option and joins the usual way,
+      // which is also what GameRush does when no friend is in a room. Only false is the same as leaving it out, so
+      // any other value reaches GameRush, which refuses one that is not a boolean.
+      if (opts.preferFriends !== undefined && opts.preferFriends !== false) {
+        params.preferFriends = opts.preferFriends;
+      }
       const result = await active.call("net.join", params);
       if (!result.ok) return result;
       const { source, info } = result.value ?? {};

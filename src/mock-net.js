@@ -209,6 +209,10 @@ export function createMockNet(config, localPeerWire) {
     }
     const wanted = roomSettingsOf(params);
     if (!wanted) return failure(CODES.invalidParams, "Invalid room capacity or topology.");
+    // The mock has no friends, so preferFriends only has its type checked and the join goes the usual way.
+    if (params.preferFriends !== undefined && typeof params.preferFriends !== "boolean") {
+      return failure(CODES.invalidParams, "Invalid preferFriends.");
+    }
     if (
       target !== undefined &&
       !(Number.isInteger(target) && target >= 1 && target <= wanted.maxPeers)

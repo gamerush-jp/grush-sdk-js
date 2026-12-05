@@ -1,4 +1,4 @@
-/*! GameRush SDK for JavaScript v0.26.0
+/*! GameRush SDK for JavaScript v0.27.0
  * Docs: https://gamerush.jp/sdk
  * Source: https://github.com/gamerush-jp/grush-sdk-js
  * Issues: https://github.com/gamerush-jp/grush-sdk-js/issues
@@ -777,6 +777,9 @@
       }
       const wanted = roomSettingsOf(params);
       if (!wanted) return failure(CODES.invalidParams, "Invalid room capacity or topology.");
+      if (params.preferFriends !== void 0 && typeof params.preferFriends !== "boolean") {
+        return failure(CODES.invalidParams, "Invalid preferFriends.");
+      }
       if (target !== void 0 && !(Number.isInteger(target) && target >= 1 && target <= wanted.maxPeers)) {
         return failure(CODES.invalidParams, "Invalid target room size.");
       }
@@ -2724,7 +2727,7 @@
   }
 
   // src/sdk.js
-  var VERSION = "0.26.0";
+  var VERSION = "0.27.0";
   var REQUIRED_PROTOCOL_VERSION = 1;
   var PLAYER_STATE_PROTOCOL_VERSION = 2;
   var SHARE_PROTOCOL_VERSION = 3;
@@ -3113,6 +3116,9 @@
         if (typeof opts.roomCode === "string" && opts.roomCode) params.roomCode = opts.roomCode;
         if (opts.targetRoomSize !== void 0) params.targetRoomSize = opts.targetRoomSize;
         for (const name of roomConfig) params[name] = opts[name];
+        if (opts.preferFriends !== void 0 && opts.preferFriends !== false) {
+          params.preferFriends = opts.preferFriends;
+        }
         const result = await active.call("net.join", params);
         if (!result.ok) return result;
         const { source, info } = result.value ?? {};

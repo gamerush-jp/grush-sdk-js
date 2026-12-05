@@ -389,6 +389,23 @@ test("room settings on join need protocol 11 and reach the runtime as given", as
   assert.deepEqual(calls.at(-1), ["join", { mode: "default", maxPeers: "12", topology: "star" }]);
 });
 
+test("preferFriends reaches the runtime at any protocol version, and false is left out", async () => {
+  runtime.Info.protocolVersion = 1;
+  await sdk.net.join({ mode: "arena", preferFriends: true });
+  assert.deepEqual(calls.at(-1), ["join", { mode: "arena", preferFriends: true }]);
+  await sdk.net.join({ mode: "arena", preferFriends: false });
+  assert.deepEqual(calls.at(-1), ["join", { mode: "arena" }]);
+  await sdk.net.join({ roomCode: "ABCD", preferFriends: true });
+  assert.deepEqual(calls.at(-1), [
+    "join",
+    { mode: "default", roomCode: "ABCD", preferFriends: true },
+  ]);
+
+  // A value that is not a boolean is GameRush's to refuse.
+  await sdk.net.join({ preferFriends: "yes" });
+  assert.deepEqual(calls.at(-1), ["join", { mode: "default", preferFriends: "yes" }]);
+});
+
 test("leave asks the runtime and closes the room", async () => {
   const room = (await sdk.net.join()).value;
   assert.deepEqual(calls.at(-1), ["join", { mode: "default" }]);

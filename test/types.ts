@@ -24,7 +24,14 @@ async function useSdk(): Promise<void> {
   const joined = await GRush.net.join({ mode: "duel", targetRoomSize: 4 });
   if (!joined.ok) return;
   const room: GRushRoom = joined.value;
-  const options: GRushJoinOptions = { maxPeers: 12, topology: "hub", hostSelection: "auto" };
+  const options: GRushJoinOptions = {
+    maxPeers: 12,
+    topology: "hub",
+    hostSelection: "auto",
+    preferFriends: true,
+  };
+  // @ts-expect-error preferFriends is a boolean
+  void GRush.net.join({ preferFriends: "yes" });
   void GRush.net.join(options);
   const maxPeers: number = room.maxPeers;
   const topology: GRushRoomTopology = room.topology;
