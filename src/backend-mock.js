@@ -11,8 +11,9 @@ const MANIFEST_TIMEOUT_MS = 3000;
 // How many analytics events mock.analyticsEvents() keeps, newest last.
 export const MOCK_ANALYTICS_MAX_EVENTS = 200;
 // The newest protocol the mock implements (playerState.onPreview needs 10, shop needs 12, invites need 13,
-// lotteries in the shop need 15, the sign-in prompt and the server time need 16, notifications need 17).
-const MOCK_PROTOCOL_VERSION = 17;
+// lotteries in the shop need 15, the sign-in prompt and the server time need 16, notifications need 17, the profile
+// of a player from the room needs 18).
+const MOCK_PROTOCOL_VERSION = 18;
 // The most friends one invite sheet lets the player pick, as in GameRush.
 const INVITE_MAX_RECIPIENTS = 30;
 // The same rules GameRush applies to the mode and the room code of an invite.
@@ -443,6 +444,26 @@ export function createMockBackend(config) {
     return ok({ status: "sent", count });
   }
 
+  // Stands in for GameRush's profile sheet of a player from the room. No sheet is shown, and the answer is always
+  // closed, as in GameRush. Unlike GameRush, any string is read as a pseudoId, since the mock's players have ids
+  // like mock-peer-1; only the players that have been in a room with the game can be opened.
+  function openPeerProfile(params) {
+    const { pseudoId } = params;
+    if (typeof pseudoId !== "string" || !pseudoId) {
+      return invalid("pseudoId must be a peer's pseudoId.");
+    }
+    if (!config.signedIn) {
+      return failure(CODES.signInRequired, "Sign-in is required to open a player profile.");
+    }
+    if (!net.knowsPeer(pseudoId)) {
+      return failure(
+        CODES.unavailable,
+        "Only players in the current room or recently in the same room can be opened.",
+      );
+    }
+    return ok({ status: "closed" });
+  }
+
   function setMine(params) {
     const { payload, baseRevision } = params;
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
@@ -691,6 +712,7 @@ export function createMockBackend(config) {
     "launch.get": () => ok(mockLaunch(config)),
     "net.join": (p) => net.join(p),
     "net.invite": invite,
+    "net.openPeerProfile": openPeerProfile,
   };
 
   const controls = {

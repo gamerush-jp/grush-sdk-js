@@ -17,7 +17,7 @@ git submodule add https://github.com/gamerush-jp/grush-sdk-js.git vendor/grush-s
 ```
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.27.0/grush-sdk.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.28.0/grush-sdk.js"></script>
 ```
 
 CDN から読むときは版を固定すること（`@main` だと、アップロード済みのビルドの挙動が後から変わる）。
@@ -56,7 +56,7 @@ CDN から読むときは版を固定すること（`@main` だと、アップ�
 型（`grush-sdk.d.ts`）が入っているので、別のパッケージは要らない。npm には出していないので、GitHub から版を固定して入れる。
 
 ```bash
-npm install github:gamerush-jp/grush-sdk-js#v0.27.0
+npm install github:gamerush-jp/grush-sdk-js#v0.28.0
 ```
 
 ```ts
@@ -115,6 +115,7 @@ if (self.ok) console.log(self.value.pseudoId);
 | `GRush.analytics.isAvailable()` | `true` / `false`（同期） |
 | `GRush.net.join({ mode, roomCode, targetRoomSize, maxPeers, topology, hostSelection, preferFriends })` | 部屋（下記） |
 | `GRush.net.invite()` | `{ status: "sent" \| "cancelled", count }`（今いる部屋へフレンドを招く。下記） |
+| `GRush.net.openPeerProfile(pseudoId)` | `{ status: "closed" }`（部屋の相手のプロフィールを見せてフォローできるようにする。下記） |
 
 失敗時の `code` は `unsupported` / `unavailable` / `timeout` / `rateLimited`（`retryAfterMs` 付き）/ `signInRequired` / `consentDeclined` / `invalidParams` / `conflict`（クラウドセーブの版ずれ）/ `previewRequired`（`onPreview` を購読せずに他プレイヤーの公開状態を読んだ）/ `notificationNotFound`（Studio で定めていない通知の `key`）/ `internal`。
 
@@ -529,6 +530,21 @@ if (launched.ok && launched.value.invite) {
 - 招待の部屋への `join` は `maxPeers`・`topology` を見ず、部屋の定員と形で入る
 - 招待で一度部屋に入った後の `join`（部屋の寿命や切断の後の入り直し）は招待の `join` にならず、部屋コードを渡した普通の `join` になる。別のゲームへスワイプしてから戻った後の `join` も同じ
 
+#### 部屋の相手をフォローできるようにする
+
+```js
+// プレイヤー一覧やリザルト画面の「フォロー」ボタンから
+const peer = GRush.net.room?.peers.find((p) => p.index === selectedIndex);
+if (peer) await GRush.net.openPeerProfile(peer.pseudoId); // { status: "closed" }
+```
+
+- `openPeerProfile(pseudoId)` に部屋の `peers` の `pseudoId` を渡すと、GameRush がその相手のプロフィールのシートを出し、プレイヤーはその場でフォローできる。シートは GameRush が描き、相手の名前・ハンドル・フォローの関係はゲームへ渡らない
+- 開けるのは、今の部屋に居る相手と、最近 30 分以内に同じ部屋に居た相手（新しい順に 32 人まで）。部屋を出た後のリザルト画面からも開ける。自分と、同じ部屋に居たことの無い相手は `unavailable`
+- 結果はプレイヤーがシートを閉じると返り、いつも `{ status: "closed" }`。フォロー・ブロック・通報をしたか、相手のプロフィールを出せたか（相手がゲストか、プロフィールをゲームに見せない設定か）は返らない
+- 疑似 ID の形でない値は `invalidParams`、ゲストなら `signInRequired`。3 秒に 1 回より多く呼ぶと（続けて 2 回までは通る）`rateLimited`。シートを出せない面（埋め込みなど）と古い GameRush（`protocolVersion` 18 未満）と GameRush の外では `unsupported`
+- シートを出せないときは、出さずにすぐ `"closed"` が返る。ゲームのスライドが前面にないとき・プレイヤーが別の画面（閲覧など）を見ているとき、何もせずに閉じたスライドで閉じてから 15 秒の間がそう
+- シートを出している間もゲームは止まらず、部屋の相手との対戦は続く
+
 ## ローカルでの動作確認
 
 `localhost`・`127.0.0.1`・`[::1]`・`file://` では `GRush.backend` が `"mock"` になる（ESM 版は `file://` だとブラウザが読み込みを拒むので、ローカルサーバから開く）。GameRush 上では `"web"`、それ以外のサイトでは `"none"`。`GRush.configure({ backend: "mock" })` で強制もできる。
@@ -603,6 +619,8 @@ await GRush.shop.purchase("box"); // 持っているので { status: "purchased"
 `GRush.mock.previewPlayerState(pseudoId, payload, { revision, rating })` は、`GRush.playerState.onPreview` の `handler` に確認用の表示の状態を渡す。渡すのは呼び出しの後（非同期）で、`handler` が無ければ次に登録したときに渡す。`revision` は省略すると 1、`rating` は省略すると `null`。形が合わなければ何もせず `false` を返す。
 
 フレンドの招待のモックはシートを出さず、相手も持たない。`invite()` は、部屋に居なければ `unavailable`、`signedIn: false` なら `signInRequired` を返し、ほかは `GRush.mock.config.inviteCount`（既定 1）人へ送ったことにして `sent` を返す。人数は部屋の空いた席の数と 30 の小さいほうまでに絞り、0 になれば `cancelled`。`config.inviteStatus = "cancelled"` で送らずに閉じたことにする。招待から開いたときは `config.launchInvite` に `{ mode, roomCode }` を入れると、`launch` の `invite` に載る（形が `join` の規則に合わなければ `null`）。モックは招待の `join` を再現しない。`launchInvite` の部屋へ `join` すると、GameRush と違い、招いた人の居ない新しい部屋になる。
+
+部屋の相手のプロフィールのモックはシートを出さない。`openPeerProfile(pseudoId)` は、空でない文字列でなければ `invalidParams`、`signedIn: false` なら `signInRequired`、ゲームと同じ部屋に居たことの無い相手（`GRush.mock.addPeer` の相手のうち、ゲームが部屋に居る間に居なかった相手）と自分は `unavailable` を返し、ほかは `{ status: "closed" }` を返す。モックは同じ部屋に居た相手を `GRush.mock.reset()` まで覚え、GameRush のような 30 分と 32 人の区切りを持たない。モックの相手の疑似 ID（`mock-peer-1` など）は GameRush の疑似 ID の形ではないので、GameRush ではそのまま通らない。
 
 ```js
 GRush.mock.config.launchInvite = { mode: "duel", roomCode: "ABCD23" };

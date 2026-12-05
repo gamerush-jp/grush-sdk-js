@@ -67,3 +67,28 @@ if (invited.ok && invited.value.status === "sent") showToast(`${invited.value.co
 - GameRush が招待を送れなかったときは、シートの中に理由が出ます。GameRush のサーバの上限（送り手ごとに 1 時間 30 件・1 日 100 件、同じ相手へ 1 時間 5 件）を超えたとき、空いた席が足りないとき、部屋を出たときなどです。ゲームへエラーは返らず、プレイヤーがシートを閉じると `cancelled` が返ります。
 - 招待は作ってから 15 分か、部屋が閉じるまでの早いほうで期限が切れます。招待から開いたスライドで、招待の `mode` と部屋コードのまま `join` すると、招待の部屋にだけ入ります（[起動パラメータ](launch-params.md#launch)）。招いた人が部屋を出た・満員・期限が切れたときは、新しい部屋を作らずに `Unavailable` になります。
 - 招待を使えるのは、Unity `v1.18.0`・Godot `v1.15.0`・JavaScript `v0.17.0` 以降の SDK です。
+
+同じ部屋で遊んだ相手を、ゲームの中から GameRush でフォローできるようにもできます。プレイヤー一覧やリザルト画面に置いたボタンから、相手の疑似 ID を渡して呼ぶと、GameRush がその相手のプロフィールのシートを出し、プレイヤーはその場でフォローできます。
+
+```csharp
+// Unity（peer は GRush.Net.Room.Peers の1人）
+await GRush.Net.OpenPeerProfileAsync(peer.PseudoId);
+```
+
+```gdscript
+# Godot（peer は GRush.net.room.peers() の1人）
+await GRush.net.open_peer_profile(peer["pseudo_id"])
+```
+
+```javascript
+// JavaScript（peer は GRush.net.room.peers の1人）
+await GRush.net.openPeerProfile(peer.pseudoId);
+```
+
+- 渡すのは、部屋の参加者の一覧にある疑似 ID です。開けるのは、今の部屋に居る相手と、最近 30 分以内に同じ部屋に居た相手（新しい順に 32 人まで）です。部屋を出た後のリザルト画面からも開けます。
+- シートは GameRush が描きます。相手の名前・ハンドル・自己紹介・フォローの関係は、ゲームへ渡りません。
+- 結果はプレイヤーがシートを閉じると返り、いつも `closed` です（Unity は `GRushPeerProfileStatus.Closed`）。フォロー・ブロック・通報をしたかも、相手のプロフィールを出せたか（相手がゲストか、プロフィールをゲームに見せない設定か）も返りません。
+- シートを出している間もゲームは止まらず、部屋の相手との対戦は続きます。
+- シートを出せないときは、出さずにすぐ `closed` が返ります。ゲームのスライドが前面にないとき、プレイヤーが別の画面（閲覧など）を見ているとき、何もせずに閉じたスライドで閉じてから 15 秒の間です。
+- 疑似 ID の形でない値は `InvalidParams`、ゲストなら `SignInRequired`、自分と、同じ部屋に居たことの無い相手は `Unavailable`、3 秒に 1 回より多く呼ぶと（続けて 2 回までは通ります）`RateLimited` です。シートを出せない面（埋め込みなど）と、`protocolVersion` 18 未満の GameRush（相手のプロフィールを知らない古い版のアプリを含みます）では `Unsupported` です。Unity は `GRush.IsPeerProfileAvailable` で前もって確かめられます。
+- 相手のプロフィールを開けるのは、Unity `v1.27.0`・Godot `v1.24.0`・JavaScript `v0.28.0` 以降の SDK です。

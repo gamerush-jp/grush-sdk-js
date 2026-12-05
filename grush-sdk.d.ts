@@ -496,6 +496,12 @@ export type GRushInviteStatus = "sent" | "cancelled";
 export type GRushInviteResult = { status: GRushInviteStatus; count: number };
 
 /**
+ * `net.openPeerProfile` の結果。プレイヤーがシートを閉じると、いつも `"closed"`。フォロー・ブロック・通報をしたか、
+ * 相手のプロフィールを出せたかはゲームへ渡らない。
+ */
+export type GRushPeerProfileResult = { status: "closed" };
+
+/**
  * `player.requestSignIn` の結果。`"opened"` はゲストにサインインのシートを出した、`"alreadySignedIn"` はサインイン済みで
  * シートを出さなかった。
  */
@@ -1107,6 +1113,18 @@ export interface GRushSdk {
      * 解決する。シートを出している間もゲームは止まらない。
      */
     invite(): Promise<GRushResult<GRushInviteResult>>;
+    /**
+     * 部屋の相手のプロフィールを GameRush のシートで見せ、プレイヤーがその場でフォローできるようにする。`pseudoId` は
+     * 部屋の `peers` の `pseudoId`。開けるのは、今の部屋に居る相手と、最近 30 分以内に同じ部屋に居た相手（新しい順に
+     * 32 人まで）で、部屋を出た後のリザルト画面からも開ける。プレイヤーがシートを閉じると `{ status: "closed" }` で
+     * 解決し、相手の名前・ハンドル・フォローの関係と、プレイヤーがシートでしたことはゲームへ渡らない。
+     * 疑似 ID の形でない値は `invalidParams`、ゲストなら `signInRequired`、同じ部屋に居たことの無い相手と自分は
+     * `unavailable`、3 秒に 1 回より多く呼ぶと（続けて 2 回までは通る）`rateLimited`。シートを出せない面（埋め込みなど）と
+     * `protocolVersion` 18 未満の GameRush と GameRush の外では `unsupported`。ゲームのスライドが前面にないとき・
+     * プレイヤーが別の画面（閲覧など）を見ているとき、何もせずに閉じたスライドで閉じてから 15 秒の間は、シートを出さずに
+     * すぐ `closed` で解決する。シートを出している間もゲームは止まらない。
+     */
+    openPeerProfile(pseudoId: string): Promise<GRushResult<GRushPeerProfileResult>>;
   };
   mock: GRushMock;
 }

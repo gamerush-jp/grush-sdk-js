@@ -91,6 +91,14 @@ async function useSdk(): Promise<void> {
   void inviteCount;
   // @ts-expect-error invite takes no room; GameRush invites to the room the player is in.
   await GRush.net.invite({ roomCode: "ABCD23" });
+  const peer = GRush.net.room?.peers[0];
+  if (peer) {
+    const opened = await GRush.net.openPeerProfile(peer.pseudoId);
+    const closed: "closed" | null = opened.ok ? opened.value.status : null;
+    void closed;
+  }
+  // @ts-expect-error openPeerProfile takes the peer's pseudoId.
+  await GRush.net.openPeerProfile();
 
   const asked = await GRush.player.requestSignIn();
   const signInStatus: GRushSignInStatus | null = asked.ok ? asked.value.status : null;

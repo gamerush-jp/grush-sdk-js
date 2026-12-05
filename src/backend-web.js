@@ -81,6 +81,7 @@ const INVOKERS = {
       room ? { source: roomSourceOf(room), info: describeRoom(room) } : null,
     ),
   "net.invite": (apis) => apis.Net?.invite?.(),
+  "net.openPeerProfile": (apis, p) => apis.Net?.openPeerProfile?.(p.pseudoId),
 };
 
 // `fallback` is in the params only when the runtime is new enough to read it (see sdk.js).

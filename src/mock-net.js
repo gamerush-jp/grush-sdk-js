@@ -60,6 +60,9 @@ export function createMockNet(config, localPeerWire) {
   let hostIndex = -1;
   let peerSerial = 0;
   let roomSerial = 1;
+  // The pseudoIds of the bots that have been in a room with the game. GameRush opens the profile of a player in the
+  // room or recently in the same room (the last 30 minutes, up to 32 players); the mock keeps them until reset.
+  const met = new Set();
   // The settings of the room the bots are in. null until the game joins, so bots added before the
   // first join wait in whatever room the game asks for.
   let settings = null;
@@ -153,6 +156,7 @@ export function createMockNet(config, localPeerWire) {
       listeners,
     };
     members.set(index, peer);
+    if (localIndex >= 0) met.add(peer.pseudoId);
     announceToLocal("peerjoin", peerWire(index));
     refreshHost();
     return {
@@ -241,6 +245,7 @@ export function createMockNet(config, localPeerWire) {
     roomCode = requested ? requested.toUpperCase() : roomCode || "MOCKROOM";
     roomMode = mode;
     const peers = [...members.keys()].map(peerWire);
+    for (const peer of members.values()) met.add(peer.pseudoId);
     localIndex = index;
     hostIndex = lowestIndex();
     const source = {
@@ -279,9 +284,15 @@ export function createMockNet(config, localPeerWire) {
     return { mode: roomMode, roomCode, seats };
   }
 
+  // Whether a bot is in the room with the game or has been in a room with it. The game's own pseudoId never is.
+  function knowsPeer(pseudoId) {
+    return met.has(pseudoId);
+  }
+
   function reset() {
     for (const peer of members.values()) peer.listeners.clear();
     members.clear();
+    met.clear();
     outgoingSeq.clear();
     leave();
     roomCode = "";
@@ -291,7 +302,7 @@ export function createMockNet(config, localPeerWire) {
     settings = null;
   }
 
-  return { join, current, addPeer, removePeer, raiseError, reset };
+  return { join, current, knowsPeer, addPeer, removePeer, raiseError, reset };
 }
 
 function withDecoders(message) {

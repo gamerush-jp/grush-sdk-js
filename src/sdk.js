@@ -18,6 +18,7 @@ import {
   playerOf,
   playerStateOf,
   notificationScheduleOf,
+  peerProfileResultOf,
   serverTimeOf,
   shareResultOf,
   shopGrantOf,
@@ -33,7 +34,7 @@ import {
 import { CODES, failure, ok, unsupported } from "./result.js";
 import { createRoom } from "./room.js";
 
-export const VERSION = "0.27.0";
+export const VERSION = "0.28.0";
 const REQUIRED_PROTOCOL_VERSION = 1;
 const PLAYER_STATE_PROTOCOL_VERSION = 2;
 const SHARE_PROTOCOL_VERSION = 3;
@@ -65,6 +66,8 @@ const SIGN_IN_PROTOCOL_VERSION = 16;
 const SERVER_TIME_PROTOCOL_VERSION = 16;
 // notifications.schedule and cancel. Older runtimes cannot reach the notifications the author defined.
 const NOTIFICATIONS_PROTOCOL_VERSION = 17;
+// net.openPeerProfile. Older runtimes cannot show the profile sheet of a player from the room.
+const PEER_PROFILE_PROTOCOL_VERSION = 18;
 // The sku rule GameRush applies when the author registers a product. A sku that cannot exist is rejected
 // here instead of reaching GameRush.
 const SHOP_SKU_PATTERN = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
@@ -546,6 +549,16 @@ export function createGRush(options = {}) {
     // the friends, and only learns how many were invited.
     invite: () =>
       mapped("net.invite", undefined, required(inviteResultOf), INVITE_PROTOCOL_VERSION),
+    // GameRush shows the profile of a player in the room, or recently in the same room, and lets the player follow
+    // them. The game passes only the pseudoId and learns nothing back but that the sheet closed. GameRush checks the
+    // pseudoId, so it is passed on as it is.
+    openPeerProfile: (pseudoId) =>
+      mapped(
+        "net.openPeerProfile",
+        { pseudoId },
+        required(peerProfileResultOf),
+        PEER_PROFILE_PROTOCOL_VERSION,
+      ),
   };
 
   return {

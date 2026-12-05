@@ -1,4 +1,4 @@
-/*! GameRush SDK for JavaScript v0.27.0
+/*! GameRush SDK for JavaScript v0.28.0
  * Docs: https://gamerush.jp/sdk
  * Source: https://github.com/gamerush-jp/grush-sdk-js
  * Issues: https://github.com/gamerush-jp/grush-sdk-js/issues
@@ -649,6 +649,7 @@ function createMockNet(config, localPeerWire) {
   let hostIndex = -1;
   let peerSerial = 0;
   let roomSerial = 1;
+  const met = /* @__PURE__ */ new Set();
   let settings = null;
   function capacity() {
     return Math.min(settings?.maxPeers ?? MAX_PEERS_LIMIT, config.maxPeers);
@@ -728,6 +729,7 @@ function createMockNet(config, localPeerWire) {
       listeners
     };
     members.set(index, peer);
+    if (localIndex >= 0) met.add(peer.pseudoId);
     announceToLocal("peerjoin", peerWire(index));
     refreshHost();
     return {
@@ -798,6 +800,7 @@ function createMockNet(config, localPeerWire) {
     roomCode = requested ? requested.toUpperCase() : roomCode || "MOCKROOM";
     roomMode = mode;
     const peers = [...members.keys()].map(peerWire);
+    for (const peer of members.values()) met.add(peer.pseudoId);
     localIndex = index;
     hostIndex = lowestIndex();
     const source = {
@@ -832,9 +835,13 @@ function createMockNet(config, localPeerWire) {
     const seats = Math.max(0, capacity() - members.size - 1);
     return { mode: roomMode, roomCode, seats };
   }
+  function knowsPeer(pseudoId) {
+    return met.has(pseudoId);
+  }
   function reset() {
     for (const peer of members.values()) peer.listeners.clear();
     members.clear();
+    met.clear();
     outgoingSeq.clear();
     leave();
     roomCode = "";
@@ -843,7 +850,7 @@ function createMockNet(config, localPeerWire) {
     hostIndex = -1;
     settings = null;
   }
-  return { join, current, addPeer, removePeer, raiseError, reset };
+  return { join, current, knowsPeer, addPeer, removePeer, raiseError, reset };
 }
 function withDecoders(message) {
   return {
@@ -1469,7 +1476,7 @@ function createMockSocial({ config, selfId, isKnownPlayer, now = () => Date.now(
 // src/backend-mock.js
 var MANIFEST_TIMEOUT_MS = 3e3;
 var MOCK_ANALYTICS_MAX_EVENTS = 200;
-var MOCK_PROTOCOL_VERSION = 17;
+var MOCK_PROTOCOL_VERSION = 18;
 var INVITE_MAX_RECIPIENTS = 30;
 var INVITE_MODE_PATTERN = /^[A-Za-z0-9._:-]{1,32}$/;
 var INVITE_ROOM_CODE_PATTERN = /^[A-Za-z0-9]{4,12}$/;
@@ -1820,6 +1827,22 @@ function createMockBackend(config) {
       return ok({ status: "cancelled", count: 0 });
     return ok({ status: "sent", count });
   }
+  function openPeerProfile(params) {
+    const { pseudoId } = params;
+    if (typeof pseudoId !== "string" || !pseudoId) {
+      return invalid3("pseudoId must be a peer's pseudoId.");
+    }
+    if (!config.signedIn) {
+      return failure(CODES.signInRequired, "Sign-in is required to open a player profile.");
+    }
+    if (!net.knowsPeer(pseudoId)) {
+      return failure(
+        CODES.unavailable,
+        "Only players in the current room or recently in the same room can be opened."
+      );
+    }
+    return ok({ status: "closed" });
+  }
   function setMine(params) {
     const { payload, baseRevision } = params;
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
@@ -2039,7 +2062,8 @@ function createMockBackend(config) {
     "locale.get": () => ok(mockLocale(config)),
     "launch.get": () => ok(mockLaunch(config)),
     "net.join": (p) => net.join(p),
-    "net.invite": invite
+    "net.invite": invite,
+    "net.openPeerProfile": openPeerProfile
   };
   const controls = {
     config,
@@ -2176,7 +2200,8 @@ var INVOKERS = {
   "net.join": (apis, p) => apis.Net?.join(p).then(
     (room) => room ? { source: roomSourceOf(room), info: describeRoom(room) } : null
   ),
-  "net.invite": (apis) => apis.Net?.invite?.()
+  "net.invite": (apis) => apis.Net?.invite?.(),
+  "net.openPeerProfile": (apis, p) => apis.Net?.openPeerProfile?.(p.pseudoId)
 };
 function fallbackOptions(p) {
   return "fallback" in p ? { fallback: p.fallback } : {};
@@ -2487,6 +2512,10 @@ function inviteResultOf(raw) {
   const sent = raw.status === "sent" && Number.isInteger(raw.count) && raw.count > 0;
   return sent ? { status: "sent", count: raw.count } : { status: "cancelled", count: 0 };
 }
+function peerProfileResultOf(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  return { status: "closed" };
+}
 function shopProductOf(raw) {
   if (!raw || typeof raw !== "object" || typeof raw.sku !== "string" || !raw.sku) return null;
   const product = {
@@ -2726,7 +2755,7 @@ function createRoom(source, info, onClosed) {
 }
 
 // src/sdk.js
-var VERSION = "0.27.0";
+var VERSION = "0.28.0";
 var REQUIRED_PROTOCOL_VERSION = 1;
 var PLAYER_STATE_PROTOCOL_VERSION = 2;
 var SHARE_PROTOCOL_VERSION = 3;
@@ -2746,6 +2775,7 @@ var SHOP_LOTTERY_PROTOCOL_VERSION = 15;
 var SIGN_IN_PROTOCOL_VERSION = 16;
 var SERVER_TIME_PROTOCOL_VERSION = 16;
 var NOTIFICATIONS_PROTOCOL_VERSION = 17;
+var PEER_PROFILE_PROTOCOL_VERSION = 18;
 var SHOP_SKU_PATTERN = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
 var SHOP_ACK_MAX_IDS = 100;
 var UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -3135,7 +3165,16 @@ function createGRush(options = {}) {
     },
     // GameRush shows the invite sheet for the room the player is in. The game names neither the room nor
     // the friends, and only learns how many were invited.
-    invite: () => mapped("net.invite", void 0, required(inviteResultOf), INVITE_PROTOCOL_VERSION)
+    invite: () => mapped("net.invite", void 0, required(inviteResultOf), INVITE_PROTOCOL_VERSION),
+    // GameRush shows the profile of a player in the room, or recently in the same room, and lets the player follow
+    // them. The game passes only the pseudoId and learns nothing back but that the sheet closed. GameRush checks the
+    // pseudoId, so it is passed on as it is.
+    openPeerProfile: (pseudoId) => mapped(
+      "net.openPeerProfile",
+      { pseudoId },
+      required(peerProfileResultOf),
+      PEER_PROFILE_PROTOCOL_VERSION
+    )
   };
   return {
     VERSION,

@@ -275,6 +275,13 @@ export function inviteResultOf(raw) {
   return sent ? { status: "sent", count: raw.count } : { status: "cancelled", count: 0 };
 }
 
+// The sheet only ever closes: GameRush never tells the game whether the player followed, blocked or reported, so
+// any object reads as closed. A non-object answer is unreadable (internal), as in the Unity and Godot SDKs.
+export function peerProfileResultOf(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  return { status: "closed" };
+}
+
 // GameRush checks the sku, name, price and type when the author registers a product, so only the shape is
 // kept. A runtime that sends no type predates consumable items, so its products are all permanent. A type this
 // SDK does not know yet is passed through as is, so a newer GameRush still reads.
