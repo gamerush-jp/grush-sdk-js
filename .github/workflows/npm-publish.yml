@@ -1,0 +1,73 @@
+name: Publish to npm
+
+# タグ v<版> のコミットが main に入ったら、そのコミットを npm へ公開する。
+# 公開するかどうかは scripts/npm-publish-plan.mjs が決める。公開済みの版や、npm の最新より古い版では何もしない。
+# 公開するはずの版を公開できないとき（タグが無い・タグが main の先頭と違うなど）は失敗にする。
+# タグを後から付けたときや、main がタグより先へ進んだときは、Actions でタグを選んでこの workflow を実行する。
+# npm へは trusted publishing（OIDC）で公開し、トークンを置かない。
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.plan.outputs.publish }}
+      commit: ${{ steps.plan.outputs.commit }}
+    steps:
+      # タグと origin/main も要るので、履歴をすべて取る。
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - id: plan
+        run: node scripts/npm-publish-plan.mjs
+
+      # テストは依存を入れずに動く。生成物が src/ と合うかの照合（esbuild が要る）は、main に入る前の CI が済ませている。
+      - if: steps.plan.outputs.publish == 'true'
+        run: node --test "test/*.test.mjs"
+
+  # OIDC のトークンを取れるこの job では、依存を入れず、ビルドもしない。公開するファイルはコミット済みの生成物。
+  publish:
+    needs: plan
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - name: Require npm 11.5.1 or later
+        run: |
+          npm_version="$(npm --version)"
+          if [ "$(printf '%s\n' 11.5.1 "$npm_version" | sort -V | head -n 1)" != 11.5.1 ]; then
+            echo "::error::trusted publishing には npm 11.5.1 以上が要る（いま ${npm_version}）。"
+            exit 1
+          fi
+
+      - run: npm publish --provenance --ignore-scripts

@@ -213,13 +213,16 @@ export function rewriteJsdelivr(text, version, shouldRewrite = () => true) {
   );
 }
 
+// このリポジトリの package.json の名前。v0.28.0 までのタグでは grush-sdk-js なので、両方を見分ける。
+const JS_SDK_PACKAGE_NAMES = new Set(["@gamerush/sdk", "grush-sdk-js"]);
+
 /** @param {string} dir */
 function isJsSdkCheckout(dir) {
   if (!exists(path.join(dir, ".git"))) return false;
   const text = readTextOrNull(path.join(dir, "package.json"));
   if (text === null) return false;
   try {
-    return JSON.parse(text)?.name === "grush-sdk-js";
+    return JS_SDK_PACKAGE_NAMES.has(JSON.parse(text)?.name);
   } catch {
     return false;
   }

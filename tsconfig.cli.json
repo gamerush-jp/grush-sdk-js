@@ -10,5 +10,5 @@
     "strict": true,
     "noEmit": true
   },
-  "include": ["bin/*.mjs", "cli/*.mjs"]
+  "include": ["bin/*.mjs", "cli/*.mjs", "scripts/npm-publish-plan.mjs"]
 }
