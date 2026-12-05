@@ -516,6 +516,18 @@ describe("JavaScript", () => {
     assert.deepEqual(js.submodules, [{ dir: "vendor/grush-sdk-js", version: "0.19.0" }]);
   });
 
+  test("package.json の名前が @gamerush/sdk のチェックアウトも submodule とみなす", () => {
+    const project = tempDir();
+    writeTree(project, {
+      "vendor/sdk/.git": "gitdir: ../../.git/modules/vendor/sdk\n",
+      "vendor/sdk/package.json": '{ "name": "@gamerush/sdk" }',
+      "vendor/sdk/grush-sdk.js": `${banner("0.29.0")}`,
+    });
+    const { js } = detectProject(project);
+    assert.deepEqual(js.submodules, [{ dir: "vendor/sdk", version: "0.29.0" }]);
+    assert.deepEqual(js.copies, []);
+  });
+
   test("確認なし・対話できないときは、予定だけを出して 1 で終わる", async () => {
     const project = tempDir();
     jsProject(project);

@@ -1,8 +1,21 @@
 {
-  "name": "grush-sdk-js",
+  "name": "@gamerush/sdk",
   "version": "0.28.0",
-  "private": true,
   "description": "GameRush GameAPI for plain HTML/JavaScript games",
+  "keywords": [
+    "gamerush",
+    "game",
+    "html5",
+    "sdk"
+  ],
+  "homepage": "https://gamerush.jp/sdk",
+  "bugs": {
+    "url": "https://github.com/gamerush-jp/grush-sdk-js/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gamerush-jp/grush-sdk-js.git"
+  },
   "type": "module",
   "main": "./grush-sdk.mjs",
   "module": "./grush-sdk.mjs",
@@ -13,7 +26,8 @@
       "types": "./grush-sdk.d.ts",
       "import": "./grush-sdk.mjs",
       "default": "./grush-sdk.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "bin": {
     "grush": "./bin/grush.mjs"
@@ -28,6 +42,9 @@
   ],
   "engines": {
     "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "build": "node scripts/build.mjs",
