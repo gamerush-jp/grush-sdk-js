@@ -539,10 +539,10 @@ if (peer) await GRush.net.openPeerProfile(peer.pseudoId); // { status: "closed" 
 ```
 
 - `openPeerProfile(pseudoId)` に部屋の `peers` の `pseudoId` を渡すと、GameRush がその相手のプロフィールのシートを出し、プレイヤーはその場でフォローできる。シートは GameRush が描き、相手の名前・ハンドル・フォローの関係はゲームへ渡らない
-- 開けるのは、今の部屋に居る相手と、最近 30 分以内に同じ部屋に居た相手（新しい順に 32 人まで）。部屋を出た後のリザルト画面からも開ける。自分と、同じ部屋に居たことの無い相手は `unavailable`
+- 開けるのは、今の部屋に居る相手と、最近 30 分以内に同じ部屋に居た相手（新しい順に 32 人まで）。どちらも、その相手と同じ部屋に揃ってから 60 分まで。部屋を出た後のリザルト画面からも開ける。自分と、同じ部屋に居たことの無い相手と、同じ部屋に揃ってから 60 分を過ぎた相手は `unavailable`
 - 結果はプレイヤーがシートを閉じると返り、いつも `{ status: "closed" }`。フォロー・ブロック・通報をしたか、相手のプロフィールを出せたか（相手がゲストか、プロフィールをゲームに見せない設定か）は返らない
 - 疑似 ID の形でない値は `invalidParams`、ゲストなら `signInRequired`。3 秒に 1 回より多く呼ぶと（続けて 2 回までは通る）`rateLimited`。シートを出せない面（埋め込みなど）と古い GameRush（`protocolVersion` 18 未満）と GameRush の外では `unsupported`
-- シートを出せないときは、出さずにすぐ `"closed"` が返る。ゲームのスライドが前面にないとき・プレイヤーが別の画面（閲覧など）を見ているとき、何もせずに閉じたスライドで閉じてから 15 秒の間がそう
+- シートを出せないときは、出さずにすぐ `"closed"` が返る。ゲームのスライドが前面にないとき・プレイヤーが別の画面（閲覧など）を見ているとき、シートを閉じた（時間切れと前面の替わりを含む）スライドで、閉じてから 15 秒の間がそう
 - シートを出している間もゲームは止まらず、部屋の相手との対戦は続く
 
 ## ローカルでの動作確認
@@ -620,7 +620,7 @@ await GRush.shop.purchase("box"); // 持っているので { status: "purchased"
 
 フレンドの招待のモックはシートを出さず、相手も持たない。`invite()` は、部屋に居なければ `unavailable`、`signedIn: false` なら `signInRequired` を返し、ほかは `GRush.mock.config.inviteCount`（既定 1）人へ送ったことにして `sent` を返す。人数は部屋の空いた席の数と 30 の小さいほうまでに絞り、0 になれば `cancelled`。`config.inviteStatus = "cancelled"` で送らずに閉じたことにする。招待から開いたときは `config.launchInvite` に `{ mode, roomCode }` を入れると、`launch` の `invite` に載る（形が `join` の規則に合わなければ `null`）。モックは招待の `join` を再現しない。`launchInvite` の部屋へ `join` すると、GameRush と違い、招いた人の居ない新しい部屋になる。
 
-部屋の相手のプロフィールのモックはシートを出さない。`openPeerProfile(pseudoId)` は、空でない文字列でなければ `invalidParams`、`signedIn: false` なら `signInRequired`、ゲームと同じ部屋に居たことの無い相手（`GRush.mock.addPeer` の相手のうち、ゲームが部屋に居る間に居なかった相手）と自分は `unavailable` を返し、ほかは `{ status: "closed" }` を返す。モックは同じ部屋に居た相手を `GRush.mock.reset()` まで覚え、GameRush のような 30 分と 32 人の区切りを持たない。モックの相手の疑似 ID（`mock-peer-1` など）は GameRush の疑似 ID の形ではないので、GameRush ではそのまま通らない。
+部屋の相手のプロフィールのモックはシートを出さない。`openPeerProfile(pseudoId)` は、空でない文字列でなければ `invalidParams`、`signedIn: false` なら `signInRequired`、ゲームと同じ部屋に居たことの無い相手（`GRush.mock.addPeer` の相手のうち、ゲームが部屋に居る間に居なかった相手）と自分は `unavailable` を返し、ほかは `{ status: "closed" }` を返す。モックは同じ部屋に居た相手を `GRush.mock.reset()` まで覚え、GameRush のような時間（30 分と 60 分）と 32 人の区切りを持たない。モックの相手の疑似 ID（`mock-peer-1` など）は GameRush の疑似 ID の形ではないので、GameRush ではそのまま通らない。
 
 ```js
 GRush.mock.config.launchInvite = { mode: "duel", roomCode: "ABCD23" };
