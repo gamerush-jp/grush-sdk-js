@@ -47,7 +47,7 @@ const RESULTS = {
     enabled: true,
     products: [{ sku: "gem_pack", name: "Gems", priceJpy: 120 }, { name: "no sku" }],
   },
-  purchase: { status: "redirecting" },
+  purchase: { status: "cancelled" },
   pending: { grants: [{ id: GRANT_ID, sku: "gem_pack", createdAt: "c" }, { sku: "no id" }] },
   ack: { acked: 1 },
   owned: { grants: [{ id: GRANT_ID, sku: "gem_pack", createdAt: "c", acked: true }] },
@@ -62,7 +62,7 @@ test("shop calls GRushShop from protocol 12 and reads its results", async () => 
     enabled: true,
     products: [{ sku: "gem_pack", name: "Gems", priceJpy: 120, type: "permanent" }],
   });
-  assert.deepEqual((await sdk.shop.purchase("gem_pack")).value, { status: "redirecting" });
+  assert.deepEqual((await sdk.shop.purchase("gem_pack")).value, { status: "cancelled" });
   assert.deepEqual((await sdk.shop.pending()).value, [
     { id: GRANT_ID, sku: "gem_pack", createdAt: "c" },
   ]);
@@ -375,11 +375,15 @@ test("the mock sells the configured products and grants at once", async () => {
     { sku: "gem_pack", name: "Gems", priceJpy: 120, type: "permanent" },
   ]);
 
+  // Like the iOS app by default: the grant is in pending when the purchase returns, and no signal follows.
   const signals = [];
   sdk.shop.onPending((event) => signals.push(event));
-  assert.deepEqual((await sdk.shop.purchase("gem_pack")).value, { status: "redirecting" });
+  assert.deepEqual((await sdk.shop.purchase("gem_pack")).value, {
+    status: "purchased",
+    sku: "gem_pack",
+  });
   await flush();
-  assert.deepEqual(signals, [{ sku: "gem_pack" }]);
+  assert.deepEqual(signals, []);
 
   const pending = (await sdk.shop.pending()).value;
   assert.equal(pending.length, 1);
@@ -416,9 +420,13 @@ test("the mock sells a consumable item again and leaves it out of owned", async 
   );
   assert.equal((await sdk.shop.purchase("odd")).code, "invalidParams");
 
-  assert.deepEqual((await sdk.shop.purchase("potion.heal")).value, { status: "redirecting" });
-  assert.deepEqual((await sdk.shop.purchase("potion.heal")).value, { status: "redirecting" });
-  assert.deepEqual((await sdk.shop.purchase("stage.extra")).value, { status: "redirecting" });
+  const potion = { status: "purchased", sku: "potion.heal" };
+  assert.deepEqual((await sdk.shop.purchase("potion.heal")).value, potion);
+  assert.deepEqual((await sdk.shop.purchase("potion.heal")).value, potion);
+  assert.deepEqual((await sdk.shop.purchase("stage.extra")).value, {
+    status: "purchased",
+    sku: "stage.extra",
+  });
   assert.deepEqual((await sdk.shop.purchase("stage.extra")).value, { status: "alreadyOwned" });
 
   const pending = (await sdk.shop.pending()).value;
@@ -435,16 +443,33 @@ test("the mock sells a consumable item again and leaves it out of owned", async 
   );
 
   // After an ack the consumable item can still be bought, and the new grant waits in pending.
-  assert.deepEqual((await sdk.shop.purchase("potion.heal")).value, { status: "redirecting" });
+  assert.deepEqual((await sdk.shop.purchase("potion.heal")).value, potion);
   assert.deepEqual(
     (await sdk.shop.pending()).value.map((grant) => grant.sku),
     ["potion.heal"],
   );
 });
 
+test("the mock still signals onPending for the deprecated redirecting status", async () => {
+  const sdk = mockSdk();
+  assert.equal(sdk.mock.config.shopPurchaseStatus, "purchased");
+  sdk.mock.config.shopProducts = [{ sku: "gem_pack", name: "Gems", priceJpy: 120 }];
+  sdk.mock.config.shopPurchaseStatus = "redirecting";
+  const signals = [];
+  sdk.shop.onPending((event) => signals.push(event));
+  assert.deepEqual((await sdk.shop.purchase("gem_pack")).value, { status: "redirecting" });
+  await flush();
+  assert.deepEqual(signals, [{ sku: "gem_pack" }]);
+  assert.deepEqual(
+    (await sdk.shop.pending()).value.map((grant) => grant.sku),
+    ["gem_pack"],
+  );
+});
+
 test("the mock hands over a signal that arrived before onPending once", async () => {
   const sdk = mockSdk();
   sdk.mock.config.shopProducts = [{ sku: "gem_pack", name: "Gems", priceJpy: 120 }];
+  sdk.mock.config.shopPurchaseStatus = "redirecting";
   await sdk.shop.purchase("gem_pack");
   await flush();
   const signals = [];
@@ -470,7 +495,7 @@ test("the mock refuses what GameRush refuses", async () => {
   assert.deepEqual((await sdk.shop.pending()).value, []);
 
   sdk.mock.config.signedIn = false;
-  sdk.mock.config.shopPurchaseStatus = "redirecting";
+  sdk.mock.config.shopPurchaseStatus = "purchased";
   assert.equal((await sdk.shop.purchase("gem_pack")).code, "signInRequired");
   assert.equal((await sdk.shop.pending()).ok, true);
 
@@ -714,6 +739,7 @@ test("the mock stacks an owned item a stack lottery draws, and owned counts it",
   const sdk = mockSdk();
   sdk.mock.config.shopProducts = LOTTERY_CONFIG;
   sdk.mock.config.shopLotteryDraw = "sword";
+  sdk.mock.config.shopPurchaseStatus = "redirecting";
   const signals = [];
   sdk.shop.onPending((event) => signals.push(event));
   assert.deepEqual((await sdk.shop.purchase("box.stack")).value, { status: "redirecting" });

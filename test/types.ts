@@ -218,6 +218,7 @@ async function useSdk(): Promise<void> {
   void policy;
   void fallbackName;
   const bought = await GRush.shop.purchase("gem_pack.100");
+  // A status the type does not list (one an older GameRush returned, or a new one) still compares as a string.
   if (bought.ok && bought.value.status === "redirecting") void 0;
   if (bought.ok && (bought.value.status === "purchased" || bought.value.status === "pending"))
     void 0;

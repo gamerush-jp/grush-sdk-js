@@ -131,7 +131,7 @@ export function defaultMockConfig() {
     inviteCount: 1,
     shopEnabled: true,
     shopProducts: [],
-    shopPurchaseStatus: "redirecting",
+    shopPurchaseStatus: "purchased",
     shopLotteryDraw: null,
     notifications: [],
   };

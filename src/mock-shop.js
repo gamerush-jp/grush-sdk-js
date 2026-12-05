@@ -129,9 +129,11 @@ export function drawLottery(odds, random) {
   return odds[odds.length - 1].sku;
 }
 
-// The author's item shop of the mock. A purchase skips the payment: the grant goes straight to pending and
-// the onPending handler is called, as if the player had paid and come back. Handlers resolve the same bare
-// values as the GameRush runtime ({ enabled, products }, { status }, a count…). Like GameRush, a permanent
+// The author's item shop of the mock. A purchase skips the payment: like the iOS app, the grant goes straight
+// to pending and the result is purchased. GameRush neither returns "redirecting" nor sends the onPending
+// signal; the mock still does both when config.shopPurchaseStatus is "redirecting", for games that set it.
+// Handlers resolve the same bare values as the GameRush runtime ({ enabled, products }, { status }, a
+// count…). Like GameRush, a permanent
 // item already granted is alreadyOwned, while a consumable item can be bought again and never shows in owned.
 // A lottery draws by its odds (or the item config.shopLotteryDraw names) and grants the drawn item; a
 // permanent item the player owns becomes the substitute (fallback) or a second one (stack, owned's count).
@@ -202,15 +204,15 @@ export function createMockShop({ config, now = () => Date.now(), random = () => 
       acked: false,
       consumable: granted.consumable,
     });
-    // Like the iOS app: "purchased" puts the grant in pending without leaving the page, so no signal follows.
-    if (status === "purchased") {
-      const result = { status, sku: granted.sku };
-      if (granted.drawnSku === undefined) return ok(result);
-      return ok({ ...result, drawnSku: granted.drawnSku, fallback: granted.fallback });
+    if (status === "redirecting") {
+      signals.push({ sku: granted.sku });
+      schedule();
+      return ok({ status: "redirecting" });
     }
-    signals.push({ sku: granted.sku });
-    schedule();
-    return ok({ status: "redirecting" });
+    // Like the iOS app: the grant is in pending when the purchase returns, so no signal follows.
+    const result = { status: "purchased", sku: granted.sku };
+    if (granted.drawnSku === undefined) return ok(result);
+    return ok({ ...result, drawnSku: granted.drawnSku, fallback: granted.fallback });
   }
 
   const pending = () =>

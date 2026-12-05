@@ -17,7 +17,7 @@ git submodule add https://github.com/gamerush-jp/grush-sdk-js.git vendor/grush-s
 ```
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.28.0/grush-sdk.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.28.1/grush-sdk.js"></script>
 ```
 
 CDN から読むときは版を固定すること（`@main` だと、アップロード済みのビルドの挙動が後から変わる）。
@@ -56,7 +56,7 @@ CDN から読むときは版を固定すること（`@main` だと、アップ�
 型（`grush-sdk.d.ts`）が入っているので、別のパッケージは要らない。npm には出していないので、GitHub から版を固定して入れる。
 
 ```bash
-npm install github:gamerush-jp/grush-sdk-js#v0.28.0
+npm install github:gamerush-jp/grush-sdk-js#v0.28.1
 ```
 
 ```ts
@@ -99,7 +99,7 @@ if (self.ok) console.log(self.value.pseudoId);
 | `GRush.inbox.send(to, kind, payload)` / `list({ unreadOnly, limit, cursor })` / `markRead(ids)` / `remove(ids)` / `report(messageId)` | `true` / `{ messages, unreadCount, nextCursor }` / 件数 / 件数 / 承諾されたか（下記） |
 | `GRush.trade.create({ offer, want, offerKey, wantKey, to, expiresInSec, operationId })` / `list(...)` / `mine()` / `accept(tradeId, give)` / `cancel(tradeId)` / `ack(ids)` / `report(tradeId)` | 出品 / `{ trades, nextCursor }` / `{ open, pending }` / `{ outcome, trade }` / 出品 / 件数 / 承諾されたか（下記） |
 | `GRush.shop.products()` / `purchase(sku)` / `pending()` / `ack(ids)` / `owned()` | `{ enabled, products }` / `{ status, sku?, drawnSku?, fallback? }` / 付与の配列 / 件数 / 付与の配列（アイテムの販売。下記） |
-| `GRush.shop.onPending(handler)` | 解除関数（決済から戻って付与が届いたときに `handler` を呼ぶ。下記） |
+| `GRush.shop.onPending(handler)` | 解除関数（非推奨。GameRush はこの合図を送らない。下記） |
 | `GRush.cloudSave.load(slot, { fallback })` / `save(payload, slot, { baseRevision, fallback })` / `remove(slot, { fallback })` | `{ slot, payload, revision, createdAt, updatedAt, storage, synced }` など（下記） |
 | `GRush.share.share({ text, image, launchParams })` | `{ status: "opened" \| "cancelled" }`（下記） |
 | `GRush.share.isAvailable()` | `true` / `false`（結果オブジェクトではなく真偽値。失敗しない） |
@@ -316,7 +316,7 @@ if (mine.ok) {
 ### アイテムの販売
 
 ```js
-// 起動したときと、決済から戻って付与が届いたときに、届いたアイテムをセーブへ反映してから ack する。
+// 起動したときと、purchase が purchased を返したときに、届いたアイテムをセーブへ反映してから ack する。
 // pending は 1 回に最大 100 件なので、ack したら残りが無くなるまで読み直す。
 async function receiveItems() {
   for (;;) {
@@ -333,16 +333,15 @@ async function receiveItems() {
     if (!acked.ok || pending.value.length < 100) return;
   }
 }
-GRush.shop.onPending(() => receiveItems());
 receiveItems();
 
 const shop = await GRush.shop.products();
 if (shop.ok && shop.value.enabled) showShop(shop.value.products); // { sku, name, priceJpy, type }
 
-// 買う前にセーブする。redirecting が返ると、ページはすぐ決済画面へ移る。
+// 買う前にセーブする。
 await GRush.cloudSave.save(save);
 const bought = await GRush.shop.purchase("potion.heal");
-if (bought.ok && bought.value.status === "purchased") receiveItems(); // iOS のアプリは、買い終えると pending に入れる
+if (bought.ok && bought.value.status === "purchased") receiveItems(); // 買い終えると pending に入る
 ```
 
 - 作者が Studio か API キーで登録した商品（sku・商品名・税込みの価格・種類）を、プレイヤーが買う。ゲームは `products()` で一覧を読む
@@ -356,11 +355,11 @@ if (bought.ok && bought.value.status === "purchased") receiveItems(); // iOS の
 
 - **消費のアイテムを、ゲーム内通貨（ほかのアイテムや機能と交換する対価）として使うことと、抽選（ガチャなど、偶然で中身が決まる仕組み）に使わせることはできない。** 販売に関する取り決めで禁じている。抽選の商品（`"lottery"`）を作れるかも、販売に関する取り決めに従う
 - 抽選の商品は、中身と確率 `odds`（`[{ sku, name, percent }]`。`percent` は小数第 2 位までで合計 100）と、持っている買い切りのアイテムが当たったときの扱い `duplicatePolicy` を持つ。`"fallback"` は代わりに `fallback`（`{ sku, name }`。消費のアイテム）を渡し、`"stack"` は当たったアイテムをもう 1 つ渡して `owned()` の `count` を増やす（`fallback` は `null`）。抽選を返すのは `protocolVersion` 15 以上の GameRush だけで、それより古い GameRush では `products()` に出ない
-- **買えるのは Web の GameRush と iOS のアプリ。** Android のアプリと LINE では `purchase` が `unsupported`、`products` が `enabled: false` の空で、`pending`・`ack`・`owned` も `unsupported`。作者の販売が開いていないときも `enabled: false` の空。iOS のアプリでは App Store のアプリ内課金で買い、価格が `GRush.SHOP_PRICES_JPY` のどれかの商品だけが `products()` に出る
-- `purchase(sku)` の `status` は `redirecting`（ページがすぐ決済画面へ移る。Web）・`purchased`（買い終え、アイテムが `pending` に入った。iOS のアプリ）・`pending`（支払いの確認や保護者の承認を待っている。済むと `pending` に入る。iOS のアプリ）・`cancelled`（プレイヤーがやめた）・`alreadyOwned`（同じ買い切りの商品をもう持っている。消費と抽選のアイテムでは返らない）。知らない値も文字列のまま返る。`purchased` のときは、渡したアイテムの `sku` が載る（GameRush が付与を知らせたとき。`protocolVersion` 15 以上）。抽選では、当たったアイテムの `drawnSku` と、持っている買い切りが当たって代わりを渡したかの `fallback`（`true` なら `sku` は代わりのアイテム）も載る。どちらも、届いたアイテムを見せる演出に使い、セーブへの反映は `pending` の付与で行う。**ゲームは `purchase` を呼ぶ前にセーブしておく。** sku が `^[a-z0-9][a-z0-9_.-]{0,63}$` に合わなければ GameRush へ送らずに `invalidParams`。ゲストは `signInRequired`
+- **買えるのは iOS のアプリ。** Web の GameRush では `products`・`pending`・`ack`・`owned` が使え、アプリで買ったアイテムも同じアカウントなら受け取れる。Web で `purchase` を呼ぶと、GameRush はアイテムを iPhone・iPad のアプリで買えることと App Store へのリンクを出し、`cancelled` を返す（サインインしていないプレイヤーにも出す）。Android のアプリと LINE では `purchase` が `unsupported`、`products` が `enabled: false` の空で、`pending`・`ack`・`owned` も `unsupported`。作者の販売が開いていないときも `enabled: false` の空。iOS のアプリでは App Store のアプリ内課金で買い、価格が `GRush.SHOP_PRICES_JPY` のどれかの商品だけが `products()` に出る
+- `purchase(sku)` の `status` は `purchased`（買い終え、アイテムが `pending` に入った。iOS のアプリと、作者のテスト購入）・`pending`（支払いの確認や保護者の承認を待っている。済むと `pending` に入る。iOS のアプリ）・`cancelled`（プレイヤーがやめた。Web で `purchase` を呼んだとき）・`alreadyOwned`（同じ買い切りの商品をもう持っている。消費と抽選のアイテムでは返らない）。知らない値も文字列のまま返る。`purchased` のときは、渡したアイテムの `sku` が載る（GameRush が付与を知らせたとき。`protocolVersion` 15 以上）。抽選では、当たったアイテムの `drawnSku` と、持っている買い切りが当たって代わりを渡したかの `fallback`（`true` なら `sku` は代わりのアイテム）も載る。どちらも、届いたアイテムを見せる演出に使い、セーブへの反映は `pending` の付与で行う。**ゲームは `purchase` を呼ぶ前にセーブしておく。** sku が `^[a-z0-9][a-z0-9_.-]{0,63}$` に合わなければ GameRush へ送らずに `invalidParams`。iOS のアプリのゲストは `signInRequired`
 - **付与は `ack` するまで `pending` に残る。** `ack` は「ゲームへ届けた」ことを表す。アイテムをセーブに反映して保存してから `ack(ids)` する。`ids` は 1〜100 件の付与 ID で、合わなければ GameRush へ送らずに `invalidParams`。`pending` は 1 回に最大 100 件（古い順）なので、`ack` したら、残りがあればもう一度読む。保存の前に閉じても、次の起動の `pending` でまた届くので、起動時にも `pending` を読む
 - **反映した付与の ID をセーブに持ち、同じ付与を二度反映しない。** 消費のアイテムは `owned()` で組み直せないので、買い切りのアイテムよりも大事。保存の前に `ack` すると、保存に失敗したときに買ったアイテムが失われる
-- `onPending(handler)` は、決済から戻って付与が届いたときに `{ sku }` で1回呼ばれる。登録より先に届いていた合図は、登録したときに1回だけ渡るので、起動したらすぐ登録する。返り値は解除関数。`handler` はそれぞれ別の複製を受け取り、`GRush.configure({ backend })` でバックエンドを切り替えても購読は続く
+- `onPending(handler)` は非推奨。GameRush はこの合図を送らず、`handler` は呼ばれない。届いたアイテムは、起動したときと `purchase` が `purchased` を返したときに `pending` を読んで受け取る。登録しても失敗にはならず、返り値は解除関数
 - `owned()` は、このプレイヤーがこのゲームで持っている買い切りのアイテムを、アイテムごとに 1 件（`ack` 済みかを `acked`、持っている数を `count` で返す）。`count` は抽選の `"stack"` で同じアイテムがまた当たると増え、`id`・`createdAt`・`acked` はそのアイテムの最初の付与のもの。数を返さない古い GameRush では 1。返金された付与と、消費のアイテムの付与は入らない。機種を替えたときなど、セーブを組み直すときに読む
 - サーバが保証するのは、払ったプレイヤーにアイテムが届くことまで。ゲームの中での使用は改ざんを防げない
 - 呼びすぎは `rateLimited`（`retryAfterMs` 付き）。`purchase` は答えを最大 10 分待ち、過ぎると `timeout`
@@ -484,7 +483,7 @@ if (joined.ok && joined.value.topology !== "hub") {
 }
 ```
 
-- `join` は同じ `mode` と定員と形の部屋を選ぶ
+- `join` は同じ `mode` と定員と形の部屋を選ぶ。`roomCode` を渡した `join` が作った部屋は、`roomCode` を渡さない `join` の候補にならない（部屋の数が上限のときも）
 - `maxPeers` は部屋の定員で、1〜100 の整数。省略すると 8
 - `topology` は `"mesh"`（全員が全員へ送る。定員 16 まで）か `"hub"`（ホストへ集める）。省略すると `"mesh"`。`"mesh"` で定員 17 以上は `invalidParams`
 - `targetRoomSize` は 1〜定員の整数
@@ -567,7 +566,7 @@ if (GRush.backend === "mock") {
 
 モックの `join` は GameRush と同じく、`mode`（英数字と `._:-` の1〜32文字）か `roomCode`（英数字の4〜12文字）の形が違うか、`maxPeers`・`topology` が上の規則に合わないか、`targetRoomSize` が 1〜定員の整数でなければ `invalidParams` で失敗する。部屋の人数の上限は、`join` の定員と `GRush.mock.config.maxPeers`（既定 100）の小さいほうで、部屋がその人数で埋まっていれば `unavailable` で失敗する。満員を試すときは `config.maxPeers` を小さくする。`addPeer` で作った相手は、最初の `join` の前なら、その `join` の定員と形の部屋に入る。`hub` の部屋では、ホスト以外の送信を GameRush と同じ宛先に限り、自分の送信がほかの宛先なら `error`（`"targetNotAllowed"`）を届ける（`addPeer` で作った相手の送信は黙って捨てる）。50ms ごとの束ねは再現せず、送信はすぐ届く。`hostSelection` は受け取るが、ホストはいつも番号の最も小さい参加者。`preferFriends` は真偽値かだけを確かめ、通常の振り分けで入る。
 
-モックの部屋は1つなので、`roomCode` を渡さない `join` は次のように働く。今の部屋と定員か形が違えば、`addPeer` で作った相手を外して新しい部屋で始める（`roomCode` を渡したときは `invalidParams`）。今の部屋の人数が `targetRoomSize`（部屋の人数の上限のほうが小さければその上限）以上なら、`addPeer` で作った相手を外して `MOCKROOM2`、`MOCKROOM3` … の新しい部屋で始める。それより少なければ今の部屋へ入る。外された相手の `send` はどこへも届かない。部屋数の上限は無いので、GameRush で新しい部屋を作れないときの振り分けは再現しない。
+モックの部屋は1つなので、`roomCode` を渡さない `join` は次のように働く。今の部屋と定員か形が違うとき、今の部屋が `roomCode` を渡した `join` で作った部屋のとき（GameRush の自動の振り分けは、部屋コードで作った部屋を空きがあっても選ばない）、今の部屋の人数が `targetRoomSize`（部屋の人数の上限のほうが小さければその上限）以上のときは、`addPeer` で作った相手を外して `MOCKROOM2`、`MOCKROOM3` … の新しい部屋で始める。それ以外は今の部屋へ入る。`roomCode` を渡した `join` は、定員か形が今の部屋と違えば、`roomCode` が今の部屋の部屋コードなら `invalidParams`、ほかの部屋コードなら `addPeer` で作った相手を外して新しい部屋で始める。定員と形が同じなら、違う `roomCode` でも今の部屋へ入り、`addPeer` の相手も残る（GameRush では、違う部屋コードの部屋は相手の居ない別の部屋）。今の部屋と違う `roomCode` で入った部屋は、`roomCode` で作った部屋として扱う。外された相手の `send` はどこへも届かない。部屋数の上限は無いので、GameRush で新しい部屋を作れないときの振り分けは再現しない。
 
 モックは実サーバと同じ縛り（宣言していない key への投稿・値域外・int の枠への小数・公開プレイヤー状態の 4KB と base64 らしい文字列・公開プレイヤー状態とクラウドへ保存するクラウドセーブの、3000 段を超える入れ子と対になっていないサロゲート・ランキングの metadata の同じ誤りと、対になっていないサロゲートを含む operationId・ゲストのクラウドセーブと通報・部屋コードの形式）で弾く。有効プレイ 10 秒未満の投稿と投稿頻度の上限は再現しない。`signedIn: false` のとき `fallback: "local"` 付きのクラウドセーブは、モックの中の端末の保存先に読み書きし（`reset()` で消える）、`signedIn` を `true` に戻すとクラウドへ書けるようになる。共有は確認シートを出さず、`shareStatus`（既定 `"opened"`）をそのまま返す。`launchParams` は GameRush と同じ制限で確かめ、合わなければ `invalidParams`。本文と画像の検査はしないので、弾かれる本文は GameRush 上で確かめる。
 
@@ -586,7 +585,7 @@ GRush.mock.definePlayerState("custom-rival", { level: 3 }, { rating: 1300 });
 GRush.mock.previewPlayerState("custom-rival", { level: 3 }, { rating: 1300 });
 ```
 
-アイテムの販売のモックは、決済を飛ばす。`GRush.mock.config.shopProducts`（既定は空）に置いた商品を `products()` が返し、`purchase(sku)` はすぐ付与を `pending` に積んで `redirecting` を返し、`onPending` の `handler` を呼ぶ（非同期）。ページは移らない。価格（`priceJpy`）は GameRush で付けられる価格（`GRush.SHOP_PRICES_JPY`。100・120・300・500・1000・2000・3000・5000 円）から選び、ほかの価格の商品は外す。TypeScript では型 `GRushShopPriceJpy` がほかの価格を弾く。商品の `type` は `"permanent"`・`"consumable"`・`"lottery"`（抽選。下記）のどれかで、省くと `"permanent"`（ほかの値の商品は外す）。持っている買い切りの sku は `alreadyOwned`。消費の sku は何度でも買え、そのたびに付与を積み、`owned()` には入らない。一覧に無い sku は `invalidParams`、`signedIn: false` では `signInRequired`。`config.shopPurchaseStatus = "cancelled"` で付与せずに `cancelled` を、`"pending"` で付与せずに `pending`（承認の待ち）を、`"purchased"` で iOS のアプリと同じく付与を積んで `purchased` と渡した `sku` を（`onPending` は呼ばない）、`config.shopEnabled = false` で Android のアプリ・LINE と同じく `enabled: false` の空を返す（`purchase` も同じく `unsupported`）。`pending` は GameRush と同じく 1 回に最大 100 件を返す。呼び出しの間隔の上限は再現しない。付与は `reset()` で消える。
+アイテムの販売のモックは、決済を飛ばす。`GRush.mock.config.shopProducts`（既定は空）に置いた商品を `products()` が返し、`purchase(sku)` は iOS のアプリと同じく、すぐ付与を `pending` に積んで `purchased` と渡した `sku` を返す。価格（`priceJpy`）は GameRush で付けられる価格（`GRush.SHOP_PRICES_JPY`。100・120・300・500・1000・2000・3000・5000 円）から選び、ほかの価格の商品は外す。TypeScript では型 `GRushShopPriceJpy` がほかの価格を弾く。商品の `type` は `"permanent"`・`"consumable"`・`"lottery"`（抽選。下記）のどれかで、省くと `"permanent"`（ほかの値の商品は外す）。持っている買い切りの sku は `alreadyOwned`。消費の sku は何度でも買え、そのたびに付与を積み、`owned()` には入らない。一覧に無い sku は `invalidParams`、`signedIn: false` では `signInRequired`。`config.shopPurchaseStatus`（既定 `"purchased"`）を `"cancelled"` にすると付与せずに `cancelled` を、`"pending"` にすると付与せずに `pending`（承認の待ち）を返す。`"redirecting"` は非推奨で、GameRush はこの値を返さない（モックは付与を積んで `redirecting` を返し、`onPending` の `handler` を呼ぶ）。`config.shopEnabled = false` で Android のアプリ・LINE と同じく `enabled: false` の空を返す（`purchase` も同じく `unsupported`）。`pending` は GameRush と同じく 1 回に最大 100 件を返す。呼び出しの間隔の上限は再現しない。付与は `reset()` で消える。
 
 抽選は `type: "lottery"` の商品で、GameRush の Studio で登録するときと同じく、中身と確率を `odds: [{ sku, weightBp }]`（`weightBp` はベーシスポイント。1 = 0.01%、合計 10000、2〜30 件の別々の sku）、かぶりの扱いを `duplicatePolicy`（`"fallback"` か `"stack"`）、`"fallback"` のときの代わりを `fallbackSku` で書く。中身と `fallbackSku` は同じ `shopProducts` の商品で、中身は買い切りか消費、`fallbackSku` は消費の商品。合わない抽選は外す。`products()` は GameRush と同じく `odds` を名前と `percent` で返す。`purchase` は確率どおりに 1 つを引いて付与し、`"purchased"` では `sku`・`drawnSku`・`fallback` を返す。`config.shopLotteryDraw` に中身の sku を入れると、確率によらずそれを当てる（かぶりの扱いを試すとき）。
 
@@ -607,10 +606,9 @@ GRush.mock.config.shopProducts = [
     fallbackSku: "potion.heal",
   },
 ];
-await GRush.shop.purchase("potion.heal"); // onPending が { sku: "potion.heal" } で呼ばれ、pending に載る
+await GRush.shop.purchase("potion.heal"); // { status: "purchased", sku: "potion.heal" } を返し、pending に載る
 await GRush.shop.purchase("potion.heal"); // 消費なので、もう 1 件積む
 
-GRush.mock.config.shopPurchaseStatus = "purchased";
 GRush.mock.config.shopLotteryDraw = "stage.extra";
 await GRush.shop.purchase("box"); // { status: "purchased", sku: "stage.extra", drawnSku: "stage.extra", fallback: false }
 await GRush.shop.purchase("box"); // 持っているので { status: "purchased", sku: "potion.heal", drawnSku: "stage.extra", fallback: true }

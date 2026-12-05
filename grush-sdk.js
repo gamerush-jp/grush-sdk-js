@@ -1,4 +1,4 @@
-/*! GameRush SDK for JavaScript v0.28.0
+/*! GameRush SDK for JavaScript v0.28.1
  * Docs: https://gamerush.jp/sdk
  * Source: https://github.com/gamerush-jp/grush-sdk-js
  * Issues: https://github.com/gamerush-jp/grush-sdk-js/issues
@@ -647,6 +647,7 @@
     let localIndex = -1;
     let roomMode = "";
     let roomCode = "";
+    let roomByCode = false;
     let hostIndex = -1;
     let peerSerial = 0;
     let roomSerial = 1;
@@ -766,6 +767,7 @@
       outgoingSeq.clear();
       roomSerial += 1;
       roomCode = `MOCKROOM${roomSerial}`;
+      roomByCode = false;
       settings = null;
     }
     function join(params) {
@@ -785,10 +787,13 @@
       if (target !== void 0 && !(Number.isInteger(target) && target >= 1 && target <= wanted.maxPeers)) {
         return failure(CODES.invalidParams, "Invalid target room size.");
       }
+      const code = requested === void 0 ? "" : requested.toUpperCase();
       if (settings && !sameSettings(settings, wanted)) {
-        if (requested !== void 0) {
+        if (requested !== void 0 && code === roomCode) {
           return failure(CODES.invalidParams, "The room exists with another capacity or topology.");
         }
+        startNextRoom();
+      } else if (requested === void 0 && roomByCode) {
         startNextRoom();
       }
       settings = wanted;
@@ -798,7 +803,12 @@
       }
       const index = nextFreeIndex();
       if (index < 0) return failure(CODES.unavailable, "The mock room is full.");
-      roomCode = requested ? requested.toUpperCase() : roomCode || "MOCKROOM";
+      if (requested !== void 0) {
+        if (code !== roomCode) roomByCode = true;
+        roomCode = code;
+      } else if (!roomCode) {
+        roomCode = "MOCKROOM";
+      }
       roomMode = mode;
       const peers = [...members.keys()].map(peerWire);
       for (const peer of members.values()) met.add(peer.pseudoId);
@@ -846,6 +856,7 @@
       outgoingSeq.clear();
       leave();
       roomCode = "";
+      roomByCode = false;
       roomMode = "";
       roomSerial = 1;
       hostIndex = -1;
@@ -1010,14 +1021,14 @@
         acked: false,
         consumable: granted.consumable
       });
-      if (status === "purchased") {
-        const result = { status, sku: granted.sku };
-        if (granted.drawnSku === void 0) return ok(result);
-        return ok({ ...result, drawnSku: granted.drawnSku, fallback: granted.fallback });
+      if (status === "redirecting") {
+        signals.push({ sku: granted.sku });
+        schedule();
+        return ok({ status: "redirecting" });
       }
-      signals.push({ sku: granted.sku });
-      schedule();
-      return ok({ status: "redirecting" });
+      const result = { status: "purchased", sku: granted.sku };
+      if (granted.drawnSku === void 0) return ok(result);
+      return ok({ ...result, drawnSku: granted.drawnSku, fallback: granted.fallback });
     }
     const pending = () => ok(
       grants.filter((grant) => !grant.acked).slice(0, PENDING_MAX).map(grantWire)
@@ -1573,7 +1584,7 @@
       inviteCount: 1,
       shopEnabled: true,
       shopProducts: [],
-      shopPurchaseStatus: "redirecting",
+      shopPurchaseStatus: "purchased",
       shopLotteryDraw: null,
       notifications: []
     };
@@ -2756,7 +2767,7 @@
   }
 
   // src/sdk.js
-  var VERSION = "0.28.0";
+  var VERSION = "0.28.1";
   var REQUIRED_PROTOCOL_VERSION = 1;
   var PLAYER_STATE_PROTOCOL_VERSION = 2;
   var SHARE_PROTOCOL_VERSION = 3;

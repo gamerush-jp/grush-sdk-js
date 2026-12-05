@@ -57,6 +57,9 @@ export function createMockNet(config, localPeerWire) {
   let localIndex = -1;
   let roomMode = "";
   let roomCode = "";
+  // Whether the room was made by a join with a room code. GameRush's automatic matching (a join without a
+  // room code) never picks such a room.
+  let roomByCode = false;
   let hostIndex = -1;
   let peerSerial = 0;
   let roomSerial = 1;
@@ -189,7 +192,8 @@ export function createMockNet(config, localPeerWire) {
     if (members.size === 0) settings = null;
   }
 
-  // The mock holds one room, so a room at the target stands for every room being at the target.
+  // The mock holds one room, so a room at the target stands for every room being at the target. Leaving a
+  // room with other settings, or a room made by a room code for automatic matching, works the same way.
   // The game moves to a new room and the bots stay behind.
   function startNextRoom() {
     for (const peer of members.values()) peer.listeners.clear();
@@ -197,6 +201,7 @@ export function createMockNet(config, localPeerWire) {
     outgoingSeq.clear();
     roomSerial += 1;
     roomCode = `MOCKROOM${roomSerial}`;
+    roomByCode = false;
     settings = null;
   }
 
@@ -223,12 +228,16 @@ export function createMockNet(config, localPeerWire) {
     ) {
       return failure(CODES.invalidParams, "Invalid target room size.");
     }
+    const code = requested === undefined ? "" : requested.toUpperCase();
     if (settings && !sameSettings(settings, wanted)) {
-      // A requested room already exists with other settings. Without a code, GameRush would pick a
-      // room with the asked settings, which is a different room from the one the bots are in.
-      if (requested !== undefined) {
+      // The requested room already exists with other settings. Another code names another room, and
+      // without a code GameRush picks a room with the asked settings: either way not the bots' room.
+      if (requested !== undefined && code === roomCode) {
         return failure(CODES.invalidParams, "The room exists with another capacity or topology.");
       }
+      startNextRoom();
+    } else if (requested === undefined && roomByCode) {
+      // GameRush's automatic matching never picks a room made by a room code, even with free seats.
       startNextRoom();
     }
     settings = wanted;
@@ -242,7 +251,14 @@ export function createMockNet(config, localPeerWire) {
     }
     const index = nextFreeIndex();
     if (index < 0) return failure(CODES.unavailable, "The mock room is full.");
-    roomCode = requested ? requested.toUpperCase() : roomCode || "MOCKROOM";
+    if (requested !== undefined) {
+      // A join with another code than the room's makes the room by that code. Coming back by the room's
+      // own code does not change how the room was made.
+      if (code !== roomCode) roomByCode = true;
+      roomCode = code;
+    } else if (!roomCode) {
+      roomCode = "MOCKROOM";
+    }
     roomMode = mode;
     const peers = [...members.keys()].map(peerWire);
     for (const peer of members.values()) met.add(peer.pseudoId);
@@ -296,6 +312,7 @@ export function createMockNet(config, localPeerWire) {
     outgoingSeq.clear();
     leave();
     roomCode = "";
+    roomByCode = false;
     roomMode = "";
     roomSerial = 1;
     hostIndex = -1;

@@ -346,13 +346,13 @@ export type GRushShopProducts = {
 };
 
 /**
- * `redirecting`: ページがすぐ決済画面へ移る（Web）。`purchased`: 買い終え、アイテムが `pending` に入った（iOS のアプリ）。
+ * `purchased`: 買い終え、アイテムが `pending` に入った（iOS のアプリと、作者のテスト購入）。
  * `pending`: 支払いの確認や保護者の承認を待っている。済むと `pending` に入る（iOS のアプリ）。
- * `cancelled`: プレイヤーが購入をやめた。`alreadyOwned`: 同じ買い切りの商品をもう持っている（消費のアイテムでは返らない）。
+ * `cancelled`: プレイヤーが購入をやめた。Web の GameRush で `purchase` を呼んだときも `cancelled`。
+ * `alreadyOwned`: 同じ買い切りの商品をもう持っている（消費と抽選のアイテムでは返らない）。
  * 知らない値が増えても読めるよう、文字列のまま渡す。
  */
 export type GRushShopPurchaseStatus =
-  | "redirecting"
   | "purchased"
   | "pending"
   | "cancelled"
@@ -391,7 +391,7 @@ export type GRushShopOwnedGrant = GRushShopGrant & {
   count?: number;
 };
 
-/** 決済から戻って付与が届いたときの合図。 */
+/** `shop.onPending` の `handler` に渡る値。GameRush はこの合図を送らない。 */
 export type GRushShopPendingEvent = { sku: string };
 
 /**
@@ -702,10 +702,11 @@ export type GRushMockConfig = {
    */
   shopLotteryDraw: string | null;
   /**
-   * `shop.purchase` の答え。`"cancelled"` と `"pending"` にすると付与せずにその値を返す。`"purchased"` にすると、iOS の
-   * アプリと同じく付与を `pending` に積んで `purchased` を返し、`onPending` は呼ばない。既定 `"redirecting"`。
+   * `shop.purchase` の答え。`"purchased"` では、iOS のアプリと同じく付与を `pending` に積んで `purchased` と渡した `sku` を
+   * 返す。`"cancelled"` と `"pending"` にすると付与せずにその値を返す。`"redirecting"` は非推奨で、GameRush はこの値を
+   * 返さない（モックは付与を積んで `redirecting` を返し、`onPending` を呼ぶ）。既定 `"purchased"`。
    */
-  shopPurchaseStatus: "redirecting" | "purchased" | "pending" | "cancelled";
+  shopPurchaseStatus: "purchased" | "pending" | "cancelled" | "redirecting";
 };
 
 export interface GRushMockPeer {
@@ -945,14 +946,15 @@ export interface GRushSdk {
     report(tradeId: string): Promise<GRushResult<boolean>>;
   };
   /**
-   * 作者のアイテムの販売。作者が Studio か API キーで登録した商品を、プレイヤーが Web の GameRush と iOS のアプリで買う。
+   * 作者のアイテムの販売。作者が Studio か API キーで登録した商品を、プレイヤーが iOS のアプリで買う。Web の GameRush では
+   * 商品の一覧と受け取り（`pending`・`ack`・`owned`）が使え、`purchase` はアイテムをアプリで買えることを出して `cancelled` を返す。
    * 商品の種類は買い切り（`permanent`）と消費（`consumable`）の 2 つ。消費のアイテムを、ゲーム内通貨（ほかのアイテムや
    * 機能と交換する対価）と抽選（偶然で中身が決まる仕組み）に使ってはならない。
    * サーバが保証するのは、払ったプレイヤーにアイテムが届くことまで。ゲームの中での使用は改ざんを防げない。
    *
    * 取りこぼさないために、次の順で使う。
-   * 1. `purchase` を呼ぶ前にセーブしておく。`redirecting` が返ると、ページはすぐ決済画面へ移る。
-   * 2. 起動したとき、`onPending` が呼ばれたとき、`purchase` が `purchased` を返したときに `pending` を読む。
+   * 1. `purchase` を呼ぶ前にセーブしておく。
+   * 2. 起動したときと、`purchase` が `purchased` を返したときに `pending` を読む。
    * 3. 届いたアイテムをセーブに反映して保存してから `ack` する。`ack` は「ゲームへ届けた」ことを表し、するまで `pending` に残る。
    * 4. 反映した付与の ID をセーブに持ち、同じ付与を二度反映しない。消費のアイテムは `owned` で組み直せないので、特に大事。
    *
@@ -962,9 +964,10 @@ export interface GRushSdk {
     /** 商品の一覧。Android のアプリと LINE では `enabled: false` の空。 */
     products(): Promise<GRushResult<GRushShopProducts>>;
     /**
-     * 商品を買う。買えるのは Web の GameRush と iOS のアプリで、Android のアプリと LINE では `unsupported`。
+     * 商品を買う。買えるのは iOS のアプリ。Web の GameRush では、アイテムをアプリで買えることを出して `cancelled` を返す
+     * （作者のテスト購入は `purchased`）。Android のアプリと LINE では `unsupported`。
      * 消費と抽選の商品は何度でも買え、`alreadyOwned` にならない。sku の形が違えば GameRush へ
-     * 送らずに `invalidParams`。ゲストは `signInRequired`。
+     * 送らずに `invalidParams`。iOS のアプリのゲストは `signInRequired`。
      */
     purchase(sku: string): Promise<GRushResult<GRushShopPurchaseResult>>;
     /** 届いたが、まだ `ack` していない付与（古い順に、1 回に最大 100 件）。`ack` したら、残りがあればもう一度読む。 */
@@ -980,10 +983,9 @@ export interface GRushSdk {
      */
     owned(): Promise<GRushResult<GRushShopOwnedGrant[]>>;
     /**
-     * 決済から戻って付与が届いたときに `handler` を呼ぶ。返り値は解除関数。登録より先に届いていた合図は、
-     * 登録したときに1回だけ渡るので、起動したらすぐ登録する。合図を受けたら `pending` を読む。
-     * `protocolVersion` 12 未満の GameRush と GameRush の外では呼ばれない。
-     * `configure({ backend })` でバックエンドを切り替えても購読は続く。
+     * 付与の合図の受け口を登録する。返り値は解除関数。GameRush はこの合図を送らないので、`handler` は呼ばれない。
+     * 登録しても失敗にはならない。
+     * @deprecated 届いたアイテムは、起動したときと `purchase` が `purchased` を返したときに `pending` を読んで受け取る。
      */
     onPending(handler: (event: GRushShopPendingEvent) => void): () => void;
   };
@@ -1096,7 +1098,8 @@ export interface GRushSdk {
      * 部屋へ入る。同じ `mode` と定員と形の部屋を選ぶ。`targetRoomSize` は部屋の目安の人数で、1〜定員の整数。
      * 渡すと、新しい部屋から最大 8 部屋を確かめ、目安に届いていない部屋のうち最も人数の少ない部屋へ入る。
      * 確かめた部屋がどれも目安以上なら新しい部屋ができる。範囲の外は `invalidParams`。`roomCode` で部屋を
-     * 指定したときは、指定した部屋へ入り、その部屋が違う定員か形で既にあれば `invalidParams`。目安を知らない版の
+     * 指定したときは、指定した部屋へ入り、その部屋が違う定員か形で既にあれば `invalidParams`。`roomCode` を渡した
+     * `join` が作った部屋は、`roomCode` を渡さない `join` の候補にならない（部屋の数が上限のときも）。目安を知らない版の
      * GameRush では無視され、ゲームからは見分けられない。定員と形を知らない古い GameRush のアプリでは、定員と形が
      * 無視されて 8 人の `mesh` の部屋へ入るので、入った部屋は `room.maxPeers` と `room.topology` で確かめる。
      */

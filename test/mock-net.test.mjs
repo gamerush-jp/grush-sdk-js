@@ -349,6 +349,51 @@ test("a room code with other settings is refused, and without a code the bots st
   assert.deepEqual(heard, []);
 });
 
+test("another room code with other settings starts a new room and leaves the bots behind", async () => {
+  sdk.mock.reset();
+  const bot = sdk.mock.addPeer("Bot");
+  assert.equal((await sdk.net.join({ roomCode: "ABCD", maxPeers: 4 })).value.peers.length, 2);
+
+  const other = (await sdk.net.join({ roomCode: "wxyz", maxPeers: 6 })).value;
+  assert.equal(other.roomCode, "WXYZ");
+  assert.equal(other.maxPeers, 6);
+  assert.deepEqual(
+    other.peers.map((peer) => peer.index),
+    [0],
+  );
+  const heard = [];
+  other.on("message", (message) => heard.push(message.text()));
+  bot.send("left behind");
+  await flush();
+  assert.deepEqual(heard, []);
+
+  // WXYZ is the room now, so its own code with other settings is refused while someone is in it.
+  sdk.mock.addPeer("Bot 2");
+  assert.equal((await sdk.net.join({ roomCode: "WXYZ", maxPeers: 4 })).code, "invalidParams");
+});
+
+test("a join without a room code skips a room made by a room code", async () => {
+  sdk.mock.reset();
+  sdk.mock.addPeer("Bot");
+  assert.equal((await sdk.net.join({ roomCode: "ABCD" })).value.peers.length, 2);
+
+  const auto = (await sdk.net.join()).value;
+  assert.equal(auto.roomCode, "MOCKROOM2");
+  assert.equal(auto.peers.length, 1);
+
+  // Coming back to an automatic room by its code keeps it automatic.
+  sdk.mock.addPeer("Bot 2");
+  assert.equal((await sdk.net.join({ roomCode: "mockroom2" })).value.peers.length, 2);
+  const again = (await sdk.net.join({ targetRoomSize: 4 })).value;
+  assert.equal(again.roomCode, "MOCKROOM2");
+  assert.equal(again.peers.length, 2);
+
+  // A room made by a code is skipped even when nobody is left in it.
+  sdk.mock.reset();
+  await (await sdk.net.join({ roomCode: "ABCD" })).value.leave();
+  assert.equal((await sdk.net.join()).value.roomCode, "MOCKROOM2");
+});
+
 test("in a hub room only the host sends to other players", async () => {
   sdk.mock.reset();
   const host = sdk.mock.addPeer("Host");
