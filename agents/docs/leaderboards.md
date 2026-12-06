@@ -56,6 +56,7 @@ const near = await GRush.leaderboards.aroundMe("high_score", { range: 5 });
 | キーか値に、対になっていないサロゲート（UTF-16 の文字列を文字の途中で切った切れ端）が届いた `metadata`（下の段落） | 400 | `InvalidParams` |
 | 配列とオブジェクトの入れ子が 3000 段を超える `metadata` | 400 | `InvalidParams` |
 | 対になっていないサロゲートが届いた `operationId`（下の段落） | 400 | `InvalidParams` |
+| NUL（U+0000）を含む `metadata`（キーも見る）と `operationId` | 400 | `InvalidParams` |
 | 有効プレイ 10 秒未満のセッション | 400 | `InvalidParams` |
 | session が見つからない / 別ゲーム・別プレイヤーの `session`（同じプレイの間は再送しても通らない。下の段落） | 403 | `Unavailable` |
 | 投稿上限（1 つの session で 60 件、1 人毎分 12 件） | 429 | `RateLimited` |
