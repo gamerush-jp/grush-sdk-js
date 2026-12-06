@@ -13,7 +13,7 @@ HTML と JavaScript で書いたゲームと、Phaser などを TypeScript で�
 [grush-sdk-js](https://github.com/gamerush-jp/grush-sdk-js) の `grush-sdk.js`（グローバル版）か `grush-sdk.mjs`（ES Modules 版）をゲームのフォルダへコピーするか、CDN から読んでください。依存はありません。CDN から読むときは版を固定してください。版を固定しないと、アップロード済みのビルドの挙動が後から変わります。
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.28.1/grush-sdk.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.29.0/grush-sdk.js"></script>
 <script>
   GRush.leaderboards.submit("high_score", 12000).then((result) => {
     if (result.ok) console.log("rank", result.value.rank);
@@ -41,7 +41,7 @@ AI エージェント（Claude Code・Codex など）向けに、開発者向け
 SDK には TypeScript の型（`grush-sdk.d.ts`）が入っていて、別のパッケージは要りません。npm には出していないので、GitHub から版を固定して入れてください。Vite などのバンドラでビルドすると、SDK はゲームのビルドに含まれます。
 
 ```bash
-npm install github:gamerush-jp/grush-sdk-js#v0.28.1
+npm install github:gamerush-jp/grush-sdk-js#v0.29.0
 ```
 
 ```typescript
@@ -101,6 +101,7 @@ if (joined.ok) {
 - 別の端末の方が新しく、控えた保存をクラウドへ送れなかったときは、クラウドを上書きしません。そのスロットの次の `save` が `conflict` になるので、`load` してから書き直してください。`shop.purchase`・`shop.ack`・`trade.create`・`trade.accept`・`trade.ack` は、呼ぶ前に控えた保存をクラウドへ送り切ります。送り切れなければ `unavailable` になるので、時間を置いて呼び直してください。
 - 15 秒待っても GameRush から答えが無ければ `timeout` で返り、Promise が止まったままになることはありません。`timeout` の `save` は届いたかどうか分からないので、`load` で確かめてから書き直すか、`baseRevision` を付けて送り直してください。
 - ゲームを止めたときの `visibilitychange` と時計の扱いは、[一時停止](sdk-basics.md#pause) にあります。セーブは止められたときに送ってください。
+- `GRush.preview.isActive()` と `GRush.preview.onChange(handler)`（JavaScript SDK `v0.29.0` から）は、閲覧モードのカードでゲームを動かしている間かどうかを読みます。対応の名乗り方と、その間に見せるものは、[閲覧中のプレビュー](pause-and-touch.md#pause-preview) にあります。
 - `GRush.backend` は、GameRush 上では `web`、`localhost`・`127.0.0.1`・`[::1]`・`file://` では `mock`、それ以外のサイトでは `none` になります。`none` のときは、どの呼び出しも `unsupported` を返します。
 
 ```javascript

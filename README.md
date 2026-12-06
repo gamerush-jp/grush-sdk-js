@@ -17,7 +17,7 @@ git submodule add https://github.com/gamerush-jp/grush-sdk-js.git vendor/grush-s
 ```
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.28.1/grush-sdk.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.29.0/grush-sdk.js"></script>
 ```
 
 CDN から読むときは版を固定すること（`@main` だと、アップロード済みのビルドの挙動が後から変わる）。
@@ -56,7 +56,7 @@ CDN から読むときは版を固定すること（`@main` だと、アップ�
 型（`grush-sdk.d.ts`）が入っているので、別のパッケージは要らない。npm には出していないので、GitHub から版を固定して入れる。
 
 ```bash
-npm install github:gamerush-jp/grush-sdk-js#v0.28.1
+npm install github:gamerush-jp/grush-sdk-js#v0.29.0
 ```
 
 ```ts
@@ -108,6 +108,8 @@ if (self.ok) console.log(self.value.pseudoId);
 | `GRush.locale.onChange(handler)` | 解除関数（表示言語が決まったとき・変わったときに `handler` を呼ぶ） |
 | `GRush.launch.get()` | `{ params, invite }`（起動パラメータと招待の部屋。下記） |
 | `GRush.launch.current()` | 同じ形、または `null`（同期。結果オブジェクトではない） |
+| `GRush.preview.isActive()` | `true` / `false`（同期。閲覧中のプレビューの間は `true`。下記） |
+| `GRush.preview.onChange(handler)` | 解除関数（プレビューが始まったとき・プレイを始めたときに `handler` を呼ぶ） |
 | `GRush.analytics.logOnboardingStep(step, stepName, { fields })` | `true` / `false`（同期。下記） |
 | `GRush.analytics.logFunnelStep(funnel, funnelSessionId, step, stepName, { fields })` | `true` / `false`（同期） |
 | `GRush.analytics.logCustomEvent(name, value = 1, { fields })` | `true` / `false`（同期） |
@@ -425,6 +427,33 @@ if (item && ownsItem(item)) openItem(item);
 - モックは `GRush.mock.config.launchParams`（既定 `{}`）をそのまま返す。上の制限では確かめない
 - `invite` は、フレンドの招待（下の「フレンドを部屋へ招く」）から開いたときの部屋 `{ mode, roomCode }` で、ほかは `null`
 
+### 閲覧中のプレビュー
+
+GameRush は、対応を名乗ったゲームを、閲覧モードのカードに出している間も止めずに、音を消して動かすことがある。カードには、サムネイルの代わりに動いているゲームが映る。その間は、操作が無くても動くタイトルやデモを見せる。
+
+対応を名乗るには、ゲームの HTML の `<head>` に印を置く。
+
+```html
+<meta name="grush-preview" content="on">
+```
+
+```js
+function applyPreview(active) {
+  if (active) startDemo(); // 操作しなくても動くデモ。セーブしない
+  else startGame(); // 本編
+}
+GRush.preview.onChange(applyPreview);
+applyPreview(GRush.preview.isActive());
+```
+
+- `isActive()` はプレビューの間 `true`。`onChange` の `handler` は、プレビューが始まったときに `true`、プレイヤーがプレイを始めたときに `false` で呼ばれる。登録した時点の状態では呼ばれないので、最初の状態は `isActive()` で読む
+- プレビューの間、プレイヤーの操作はゲームに届かず、音は鳴らない。プレイを始めると音が戻る
+- プレビューはプレイではない。プレビューの間はセーブしない。スコアの送信・公開プレイヤー状態の通報・部屋への参加は `unavailable` で断られ、アナリティクスのイベントは送られない
+- プレイを始めた後は、閲覧モードへ戻ってもプレビューにならず、遊んだ画面のまま止まる。別のカードへ送ってから戻ってゲームを読み込み直したときは、またプレビューになることがある
+- 印の無いゲーム、プレビューを持たない GameRush、GameRush の外では、`isActive()` はいつも `false` で、`handler` は呼ばれない。プレビューが無くても、ふつうに遊べるように書く
+- `GRush.configure({ backend })` でバックエンドを切り替えても、`onChange` の購読は新しいバックエンドへ移って続く
+- モックは `GRush.mock.setPreview(true)` で始め、`GRush.mock.setPreview(false)` で終える（下の「ローカルでの動作確認」）。モックは、プレビューの間の送信を断らない
+
 ### アナリティクス
 
 ```js
@@ -613,6 +642,8 @@ GRush.mock.config.shopLotteryDraw = "stage.extra";
 await GRush.shop.purchase("box"); // { status: "purchased", sku: "stage.extra", drawnSku: "stage.extra", fallback: false }
 await GRush.shop.purchase("box"); // 持っているので { status: "purchased", sku: "potion.heal", drawnSku: "stage.extra", fallback: true }
 ```
+
+`GRush.mock.setPreview(active)` は、閲覧中のプレビューを始める（`true`）・終える（`false`）。`GRush.preview.isActive()` が変わり、`GRush.preview.onChange` の `handler` を呼ぶ。同じ値なら何もしない。`reset()` で `false` に戻る。GameRush はプレビューの間、スコアの送信・公開プレイヤー状態の通報・部屋への参加を断り、アナリティクスのイベントを送らないが、モックはどれも通す。
 
 `GRush.mock.previewPlayerState(pseudoId, payload, { revision, rating })` は、`GRush.playerState.onPreview` の `handler` に確認用の表示の状態を渡す。渡すのは呼び出しの後（非同期）で、`handler` が無ければ次に登録したときに渡す。`revision` は省略すると 1、`rating` は省略すると `null`。形が合わなければ何もせず `false` を返す。
 

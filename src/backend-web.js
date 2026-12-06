@@ -148,6 +148,13 @@ export function createWebBackend() {
       const unsubscribe = runtimeApi("Shop")?.onPending?.(handler);
       return typeof unsubscribe === "function" ? unsubscribe : () => {};
     },
+    // Browse-mode preview is not a GameAPI call and has no protocol version: a runtime that lacks it has
+    // no GRushPreview, and the game is never previewed there.
+    previewActive: () => runtimeApi("Preview")?.active === true,
+    previewOnChange(handler) {
+      const unsubscribe = runtimeApi("Preview")?.onChange?.(handler);
+      return typeof unsubscribe === "function" ? unsubscribe : () => {};
+    },
     launchCurrent: () => runtimeApi("Launch")?.current?.() ?? null,
     analyticsAvailable: () => runtimeApi("Analytics")?.isAvailable?.() === true,
     logAnalytics: (kind, params) => runtimeApi("Analytics")?.log?.(kind, params) === true,

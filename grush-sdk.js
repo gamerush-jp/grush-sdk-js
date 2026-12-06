@@ -1,4 +1,4 @@
-/*! GameRush SDK for JavaScript v0.28.1
+/*! GameRush SDK for JavaScript v0.29.0
  * Docs: https://gamerush.jp/sdk
  * Source: https://github.com/gamerush-jp/grush-sdk-js
  * Issues: https://github.com/gamerush-jp/grush-sdk-js/issues
@@ -2077,6 +2077,27 @@
       "net.invite": invite,
       "net.openPeerProfile": openPeerProfile
     };
+    let browsePreviewActive = false;
+    let browsePreviewNotifying = false;
+    const browsePreviewQueue = [];
+    const browsePreviewHandlers = /* @__PURE__ */ new Set();
+    function setBrowsePreview(active) {
+      browsePreviewQueue.push(active === true);
+      if (browsePreviewNotifying) return;
+      browsePreviewNotifying = true;
+      try {
+        while (browsePreviewQueue.length > 0) {
+          const next = browsePreviewQueue.shift();
+          if (browsePreviewActive === next) continue;
+          browsePreviewActive = next;
+          for (const handler of [...browsePreviewHandlers]) {
+            if (browsePreviewHandlers.has(handler)) handler(next);
+          }
+        }
+      } finally {
+        browsePreviewNotifying = false;
+      }
+    }
     const controls = {
       config,
       defineLeaderboard: (key, options) => leaderboards.define(key, options),
@@ -2084,6 +2105,7 @@
       addRival: (key, displayName, value, options) => leaderboards.addRival(key, displayName, value, options),
       definePlayerState: (pseudoId, payload, options) => putState(pseudoId, structuredClone(payload), options ?? {}),
       previewPlayerState,
+      setPreview: setBrowsePreview,
       rivals: MOCK_RIVALS,
       receiveInbox: social.controls.receiveInbox,
       offerTrade: social.controls.offerTrade,
@@ -2111,6 +2133,7 @@
         net.reset();
         Object.assign(config, defaultMockConfig());
         writeStored({ consent: false });
+        setBrowsePreview(false);
       }
     };
     return {
@@ -2122,6 +2145,11 @@
       localeOnChange: () => () => {
       },
       playerStateOnPreview: (handler) => preview.onPreview(handler),
+      previewActive: () => browsePreviewActive,
+      previewOnChange(handler) {
+        browsePreviewHandlers.add(handler);
+        return () => browsePreviewHandlers.delete(handler);
+      },
       shopOnPending: (handler) => shop.onPending(handler),
       launchCurrent: () => mockLaunch(config),
       analyticsAvailable: () => true,
@@ -2274,6 +2302,14 @@
       },
       shopOnPending(handler) {
         const unsubscribe = runtimeApi("Shop")?.onPending?.(handler);
+        return typeof unsubscribe === "function" ? unsubscribe : () => {
+        };
+      },
+      // Browse-mode preview is not a GameAPI call and has no protocol version: a runtime that lacks it has
+      // no GRushPreview, and the game is never previewed there.
+      previewActive: () => runtimeApi("Preview")?.active === true,
+      previewOnChange(handler) {
+        const unsubscribe = runtimeApi("Preview")?.onChange?.(handler);
         return typeof unsubscribe === "function" ? unsubscribe : () => {
         };
       },
@@ -2767,7 +2803,7 @@
   }
 
   // src/sdk.js
-  var VERSION = "0.28.1";
+  var VERSION = "0.29.0";
   var REQUIRED_PROTOCOL_VERSION = 1;
   var PLAYER_STATE_PROTOCOL_VERSION = 2;
   var SHARE_PROTOCOL_VERSION = 3;
@@ -2918,6 +2954,24 @@
       copyOf: shopPendingEventOf,
       rethrow: false
     });
+    const browsePreviewRelay = createRelay(backend, {
+      minProtocol: 0,
+      subscribe: (target, dispatch) => target.previewOnChange?.(dispatch),
+      copyOf: (raw) => typeof raw === "boolean" ? raw : null,
+      rethrow: false
+    });
+    const preview = {
+      isActive() {
+        const active = backend();
+        if (!active.isAvailable()) return false;
+        try {
+          return active.previewActive?.() === true;
+        } catch {
+          return false;
+        }
+      },
+      onChange: (handler) => browsePreviewRelay.subscribe(handler)
+    };
     const playerState = {
       getMine: () => statesCall("playerState.getMine", void 0, orNull(playerStateOf)),
       setMine(payload, baseRevision, rawExtra) {
@@ -3208,6 +3262,7 @@
         localeRelay.bind();
         previewRelay.bind();
         shopRelay.bind();
+        browsePreviewRelay.bind();
       },
       isAvailable() {
         const active = backend();
@@ -3226,6 +3281,7 @@
       share,
       locale,
       launch,
+      preview,
       analytics,
       net,
       mock: mockBackend.controls
@@ -3258,7 +3314,7 @@
       } };
     }
     function dispatch(raw) {
-      if (!copyOf(raw)) return;
+      if (copyOf(raw) == null) return;
       let first = null;
       for (const entry of [...handlers]) {
         if (!handlers.has(entry)) continue;

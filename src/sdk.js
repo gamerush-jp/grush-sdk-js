@@ -34,7 +34,7 @@ import {
 import { CODES, failure, ok, unsupported } from "./result.js";
 import { createRoom } from "./room.js";
 
-export const VERSION = "0.28.1";
+export const VERSION = "0.29.0";
 const REQUIRED_PROTOCOL_VERSION = 1;
 const PLAYER_STATE_PROTOCOL_VERSION = 2;
 const SHARE_PROTOCOL_VERSION = 3;
@@ -230,6 +230,27 @@ export function createGRush(options = {}) {
     copyOf: shopPendingEventOf,
     rethrow: false,
   });
+
+  // Browse-mode preview needs no protocol version: an older runtime has no preview and never reports one.
+  const browsePreviewRelay = createRelay(backend, {
+    minProtocol: 0,
+    subscribe: (target, dispatch) => target.previewOnChange?.(dispatch),
+    copyOf: (raw) => (typeof raw === "boolean" ? raw : null),
+    rethrow: false,
+  });
+
+  const preview = {
+    isActive() {
+      const active = backend();
+      if (!active.isAvailable()) return false;
+      try {
+        return active.previewActive?.() === true;
+      } catch {
+        return false;
+      }
+    },
+    onChange: (handler) => browsePreviewRelay.subscribe(handler),
+  };
 
   const playerState = {
     getMine: () => statesCall("playerState.getMine", undefined, orNull(playerStateOf)),
@@ -581,6 +602,7 @@ export function createGRush(options = {}) {
       localeRelay.bind();
       previewRelay.bind();
       shopRelay.bind();
+      browsePreviewRelay.bind();
     },
     isAvailable() {
       const active = backend();
@@ -599,6 +621,7 @@ export function createGRush(options = {}) {
     share,
     locale,
     launch,
+    preview,
     analytics,
     net,
     mock: mockBackend.controls,
@@ -642,7 +665,8 @@ function createRelay(backend, { minProtocol, subscribe, copyOf, rethrow }) {
   }
 
   function dispatch(raw) {
-    if (!copyOf(raw)) return;
+    // A copy can be `false` (the preview state), so only a missing copy is dropped.
+    if (copyOf(raw) == null) return;
     let first = null;
     for (const entry of [...handlers]) {
       if (!handlers.has(entry)) continue;

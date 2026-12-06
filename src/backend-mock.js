@@ -715,6 +715,32 @@ export function createMockBackend(config) {
     "net.openPeerProfile": openPeerProfile,
   };
 
+  // Browse-mode preview. GameRush turns it on while the game's card is shown in browse mode and off when
+  // the player starts playing; here the game's own test code flips it.
+  let browsePreviewActive = false;
+  let browsePreviewNotifying = false;
+  const browsePreviewQueue = [];
+  const browsePreviewHandlers = new Set();
+  // A handler may flip the preview again. That change waits until every handler has heard the current
+  // one, so all handlers hear the changes in the same order and the last value they hear is the state.
+  function setBrowsePreview(active) {
+    browsePreviewQueue.push(active === true);
+    if (browsePreviewNotifying) return;
+    browsePreviewNotifying = true;
+    try {
+      while (browsePreviewQueue.length > 0) {
+        const next = browsePreviewQueue.shift();
+        if (browsePreviewActive === next) continue;
+        browsePreviewActive = next;
+        for (const handler of [...browsePreviewHandlers]) {
+          if (browsePreviewHandlers.has(handler)) handler(next);
+        }
+      }
+    } finally {
+      browsePreviewNotifying = false;
+    }
+  }
+
   const controls = {
     config,
     defineLeaderboard: (key, options) => leaderboards.define(key, options),
@@ -724,6 +750,7 @@ export function createMockBackend(config) {
     definePlayerState: (pseudoId, payload, options) =>
       putState(pseudoId, structuredClone(payload), options ?? {}),
     previewPlayerState,
+    setPreview: setBrowsePreview,
     rivals: MOCK_RIVALS,
     receiveInbox: social.controls.receiveInbox,
     offerTrade: social.controls.offerTrade,
@@ -751,6 +778,8 @@ export function createMockBackend(config) {
       net.reset();
       Object.assign(config, defaultMockConfig());
       writeStored({ consent: false });
+      // Last, because this calls the game's handlers: they see the mock already reset.
+      setBrowsePreview(false);
     },
   };
 
@@ -762,6 +791,11 @@ export function createMockBackend(config) {
     localeCurrent: () => mockLocale(config),
     localeOnChange: () => () => {},
     playerStateOnPreview: (handler) => preview.onPreview(handler),
+    previewActive: () => browsePreviewActive,
+    previewOnChange(handler) {
+      browsePreviewHandlers.add(handler);
+      return () => browsePreviewHandlers.delete(handler);
+    },
     shopOnPending: (handler) => shop.onPending(handler),
     launchCurrent: () => mockLaunch(config),
     analyticsAvailable: () => true,

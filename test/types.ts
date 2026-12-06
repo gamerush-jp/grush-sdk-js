@@ -74,6 +74,15 @@ async function useSdk(): Promise<void> {
   void langs;
   stop();
 
+  const previewing: boolean = GRush.preview.isActive();
+  const stopBrowsePreview: () => void = GRush.preview.onChange((active) => {
+    const demo: boolean = active;
+    void demo;
+  });
+  GRush.mock.setPreview(true);
+  void previewing;
+  stopBrowsePreview();
+
   const launched = await GRush.launch.get();
   const item: string | undefined = launched.ok ? launched.value.params.item : undefined;
   const params: Record<string, string> | undefined = GRush.launch.current()?.params;

@@ -752,6 +752,12 @@ export interface GRushMock {
     options?: { revision?: number; rating?: number | null },
   ): boolean;
   /**
+   * 閲覧中のプレビューを始める（`true`）・終える（`false`）。`preview.isActive()` が変わり、`preview.onChange`
+   * の `handler` を呼ぶ。同じ値なら何もしない。`reset()` で `false` に戻る。
+   * GameRush はプレビューの間、スコアの送信などを断るが、モックは断らない。
+   */
+  setPreview(active: boolean): void;
+  /**
    * モックの相手の疑似 ID。それぞれ rating 付きの公開プレイヤー状態を持ち、届いたメッセージを同じ
    * `kind` と `payload` で送り返す。`reset()` の後は、最初の相手からのメッセージ1通と、受付中の出品を2件持つ。
    */
@@ -1046,6 +1052,24 @@ export interface GRushSdk {
     get(): Promise<GRushResult<GRushLaunch>>;
     /** 届いていれば起動パラメータ、まだなら `null`（同期。結果オブジェクトではない）。 */
     current(): GRushLaunch | null;
+  };
+  /**
+   * 閲覧中のプレビュー。GameRush は、対応を名乗ったゲームを、閲覧モードのカードに出している間も止めずに
+   * 音を消して動かすことがある。その間は、操作が無くても動くタイトルやデモを見せ、セーブしない。
+   *
+   * 対応を名乗るには、ゲームの HTML の `<head>` に `<meta name="grush-preview" content="on">` を置く。
+   * 印の無いゲーム、プレビューを持たない GameRush、GameRush の外では、`isActive` はいつも `false` で、
+   * `onChange` は呼ばれない。
+   */
+  preview: {
+    /** 今がプレビューの間なら `true`（同期。結果オブジェクトではない）。 */
+    isActive(): boolean;
+    /**
+     * プレビューが始まったとき（`true`）と、プレイヤーがプレイを始めたとき（`false`）に `handler` を呼ぶ。
+     * 返り値は解除関数。登録した時点の状態では呼ばないので、最初の状態は `isActive()` で読む。
+     * `configure({ backend })` でバックエンドを切り替えても購読は続く。
+     */
+    onChange(handler: (active: boolean) => void): () => void;
   };
   /**
    * 作者のアナリティクスへ送るイベント。ほかの API と違い、どれも同期で `boolean` を返し、例外を投げない。

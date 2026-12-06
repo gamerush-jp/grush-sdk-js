@@ -22,6 +22,7 @@ WebGL / Web 書き出し以外では、SDK は自動的にモックへ落ちま�
 | 他プレイヤーの公開状態 | `GRushMockPlayerStates.Define(id, json, hidden)` | `GRushMockPlayerStates.define(id, payload, hidden)` | `GRush.mock.definePlayerState(id, payload, { hidden })` |
 | rating 付きの公開状態（相手探し） | `GRushMockPlayerStates.Define(id, json, hidden, rating)` | `GRushMockPlayerStates.define(id, payload, hidden, rating)` | `GRush.mock.definePlayerState(id, payload, { rating })` |
 | 確認用の表示の状態を届ける | `GRushMockPlayerStates.Preview(id, json, revision, rating)` | `GRushMockPlayerStates.preview(id, payload, revision, rating)` | `GRush.mock.previewPlayerState(id, payload, { revision, rating })` |
+| 閲覧中のプレビューを始める・終える | — | — | `GRush.mock.setPreview(active)` |
 | モックの相手の疑似ID | `GRushMock.Rivals` | `GRushMock.RIVALS` | `GRush.mock.rivals` |
 | 相手からのメッセージを届ける | `GRushMockInbox.Receive(from, kind, json)` | `GRushMockInbox.receive(from, kind, payload)` | `GRush.mock.receiveInbox(from, kind, payload)` |
 | 相手が出品する | `GRushMockTrades.Offer(from, offer, want, options)` | `GRushMockTrades.offer(from, offer, want, options)` | `GRush.mock.offerTrade(from, offer, want, options)` |

@@ -44,6 +44,17 @@ HTML の `<head>` に `<meta name="grush-preview" content="on">` を置いたゲ
 - 閲覧モードの間でも、ほかのシートを開いたときやアプリが裏へ回ったときは、いつもどおり止めます。止めている間は `active` を変えません。
 - `window.GRushPreview` が無いとき（GameRush の外で開いたときなど）と、`active` が `false` のときは、ふつうに遊べるようにしてください。
 
+[JavaScript の SDK](setup-javascript.md#javascript)（`v0.29.0` 以降）を使うゲームは、同じ値を `GRush.preview.isActive()` と `GRush.preview.onChange(handler)` で読めます。`<head>` の印は同じように置いてください。GameRush の外では `isActive()` が `false` を返すので、`window.GRushPreview` があるかを確かめる分岐は要りません。ローカルでは `GRush.mock.setPreview(true)` でプレビューを始め、`false` で終えられます。Unity と Godot の SDK には、プレビューの口はありません。
+
+```javascript
+function applyPreview(active) {
+  if (active) startDemo();
+  else startGame();
+}
+GRush.preview.onChange(applyPreview);
+applyPreview(GRush.preview.isActive());
+```
+
 <a id="touch"></a>
 ## タッチ操作とスクショ
 
