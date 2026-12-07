@@ -1,4 +1,4 @@
-/*! GameRush SDK for JavaScript v0.29.0
+/*! GameRush SDK for JavaScript v0.30.0
  * Docs: https://gamerush.jp/sdk
  * Source: https://github.com/gamerush-jp/grush-sdk-js
  * Issues: https://github.com/gamerush-jp/grush-sdk-js/issues
@@ -893,6 +893,8 @@ var ITEM_TYPES = ["permanent", "consumable", "lottery"];
 var LOTTERY_BP_TOTAL = 1e4;
 var LOTTERY_MIN_ENTRIES = 2;
 var LOTTERY_MAX_ENTRIES = 30;
+var LOTTERY_MULTI_MIN_COUNT = 2;
+var LOTTERY_MULTI_MAX_COUNT = 11;
 function isProduct(product) {
   return product && typeof product === "object" && typeof product.sku === "string" && SKU.test(product.sku) && typeof product.name === "string" && product.name && SHOP_PRICES_JPY.includes(product.priceJpy) && (product.type === void 0 || ITEM_TYPES.includes(product.type));
 }
@@ -910,17 +912,29 @@ function oddsOf(odds, items) {
   }
   return total === LOTTERY_BP_TOTAL ? odds.map(({ sku, weightBp }) => ({ sku, weightBp })) : null;
 }
+function multiOf(product) {
+  const multi = product.multi;
+  if (multi === void 0 || multi === null) return null;
+  if (typeof multi !== "object") return void 0;
+  const { count, priceJpy } = multi;
+  if (!Number.isInteger(count)) return void 0;
+  if (count < LOTTERY_MULTI_MIN_COUNT || count > LOTTERY_MULTI_MAX_COUNT) return void 0;
+  if (!SHOP_PRICES_JPY.includes(priceJpy) || priceJpy > product.priceJpy * count) return void 0;
+  return { count, priceJpy };
+}
 function lotteryOf(product, items) {
   const odds = oddsOf(product.odds, items);
   if (!odds) return null;
+  const multi = multiOf(product);
+  if (multi === void 0) return null;
   if (product.duplicatePolicy === "stack") {
     if (product.fallbackSku !== void 0 && product.fallbackSku !== null) return null;
-    return { odds, duplicatePolicy: "stack", fallbackSku: null };
+    return { odds, duplicatePolicy: "stack", fallbackSku: null, multi };
   }
   if (product.duplicatePolicy !== "fallback") return null;
   const fallback = items.find((item) => item.sku === product.fallbackSku);
   if (fallback?.type !== "consumable") return null;
-  return { odds, duplicatePolicy: "fallback", fallbackSku: fallback.sku };
+  return { odds, duplicatePolicy: "fallback", fallbackSku: fallback.sku, multi };
 }
 function productsOf(config) {
   const list = Array.isArray(config.shopProducts) ? config.shopProducts : [];
@@ -952,8 +966,12 @@ function productView({ lottery, ...product }, products) {
       percent: weightBp / 100
     })),
     duplicatePolicy: lottery.duplicatePolicy,
-    fallback: lottery.fallbackSku === null ? null : { sku: lottery.fallbackSku, name: nameOf(lottery.fallbackSku) }
+    fallback: lottery.fallbackSku === null ? null : { sku: lottery.fallbackSku, name: nameOf(lottery.fallbackSku) },
+    ...lottery.multi ? { multi: { ...lottery.multi } } : {}
   };
+}
+function forcedDrawOf(setting, index) {
+  return Array.isArray(setting) ? setting[index] : setting;
 }
 function drawLottery(odds, random) {
   let rest = Math.floor(random * LOTTERY_BP_TOTAL);
@@ -992,15 +1010,25 @@ function createMockShop({ config, now = () => Date.now(), random = () => Math.ra
     const list = productsOf(config);
     return ok({ enabled: true, products: list.map((product) => productView(product, list)) });
   }
-  function grantFor(product, list) {
+  function grantFor(product, list, index = 0) {
     if (!product.lottery) return { sku: product.sku, consumable: product.type === "consumable" };
     const { odds, duplicatePolicy, fallbackSku } = product.lottery;
-    const forced = odds.find((entry) => entry.sku === config.shopLotteryDraw);
+    const wanted = forcedDrawOf(config.shopLotteryDraw, index);
+    const forced = odds.find((entry) => entry.sku === wanted);
     const drawnSku = forced ? forced.sku : drawLottery(odds, random());
     const consumable = list.find((item) => item.sku === drawnSku)?.type === "consumable";
     const fallback = !consumable && duplicatePolicy === "fallback" && owns(drawnSku);
     if (fallback) return { sku: fallbackSku, consumable: true, drawnSku, fallback };
     return { sku: drawnSku, consumable, drawnSku, fallback };
+  }
+  function pushGrant(granted) {
+    grants.push({
+      id: uuid(),
+      sku: granted.sku,
+      createdAt: new Date(now()).toISOString(),
+      acked: false,
+      consumable: granted.consumable
+    });
   }
   function purchase({ sku }) {
     if (typeof sku !== "string" || !SKU.test(sku)) return invalid("Invalid sku.");
@@ -1013,13 +1041,7 @@ function createMockShop({ config, now = () => Date.now(), random = () => Math.ra
     const status = config.shopPurchaseStatus;
     if (status === "cancelled" || status === "pending") return ok({ status });
     const granted = grantFor(product, list);
-    grants.push({
-      id: uuid(),
-      sku: granted.sku,
-      createdAt: new Date(now()).toISOString(),
-      acked: false,
-      consumable: granted.consumable
-    });
+    pushGrant(granted);
     if (status === "redirecting") {
       signals.push({ sku: granted.sku });
       schedule();
@@ -1028,6 +1050,25 @@ function createMockShop({ config, now = () => Date.now(), random = () => Math.ra
     const result = { status: "purchased", sku: granted.sku };
     if (granted.drawnSku === void 0) return ok(result);
     return ok({ ...result, drawnSku: granted.drawnSku, fallback: granted.fallback });
+  }
+  function purchaseMulti({ sku }) {
+    if (typeof sku !== "string" || !SKU.test(sku)) return invalid("Invalid sku.");
+    if (!enabled()) return failure(CODES.unsupported, "Nothing can be bought here.");
+    if (!config.signedIn) return failure(CODES.signInRequired, "Purchases require sign-in.");
+    const list = productsOf(config);
+    const product = list.find((item) => item.sku === sku);
+    if (!product) return invalid("No product for that sku.");
+    const multi = product.lottery?.multi;
+    if (!multi) return failure(CODES.unavailable, "This product has no multi-draw.");
+    const status = config.shopPurchaseStatus;
+    if (status === "cancelled" || status === "pending") return ok({ status });
+    const draws = [];
+    for (let index = 0; index < multi.count; index += 1) {
+      const granted = grantFor(product, list, index);
+      pushGrant(granted);
+      draws.push({ sku: granted.sku, drawnSku: granted.drawnSku, fallback: granted.fallback });
+    }
+    return ok({ status: "purchased", draws });
   }
   const pending = () => ok(
     grants.filter((grant) => !grant.acked).slice(0, PENDING_MAX).map(grantWire)
@@ -1071,7 +1112,7 @@ function createMockShop({ config, now = () => Date.now(), random = () => Math.ra
     };
   }
   return {
-    handlers: { products, purchase, pending, ack, owned },
+    handlers: { products, purchase, purchaseMulti, pending, ack, owned },
     onPending,
     reset() {
       grants = [];
@@ -1487,7 +1528,7 @@ function createMockSocial({ config, selfId, isKnownPlayer, now = () => Date.now(
 // src/backend-mock.js
 var MANIFEST_TIMEOUT_MS = 3e3;
 var MOCK_ANALYTICS_MAX_EVENTS = 200;
-var MOCK_PROTOCOL_VERSION = 18;
+var MOCK_PROTOCOL_VERSION = 19;
 var INVITE_MAX_RECIPIENTS = 30;
 var INVITE_MODE_PATTERN = /^[A-Za-z0-9._:-]{1,32}$/;
 var INVITE_ROOM_CODE_PATTERN = /^[A-Za-z0-9]{4,12}$/;
@@ -2056,6 +2097,7 @@ function createMockBackend(config) {
     "trade.report": social.handlers.reportTrade,
     "shop.products": shop.handlers.products,
     "shop.purchase": shop.handlers.purchase,
+    "shop.purchaseMulti": shop.handlers.purchaseMulti,
     "shop.pending": shop.handlers.pending,
     "shop.ack": shop.handlers.ack,
     "shop.owned": shop.handlers.owned,
@@ -2229,6 +2271,7 @@ var INVOKERS = {
   "trade.report": (apis, p) => apis.Trade?.report?.(p.tradeId),
   "shop.products": (apis) => apis.Shop?.products?.(),
   "shop.purchase": (apis, p) => apis.Shop?.purchase?.(p.sku),
+  "shop.purchaseMulti": (apis, p) => apis.Shop?.purchaseMulti?.(p.sku),
   "shop.pending": (apis) => apis.Shop?.pending?.(),
   "shop.ack": (apis, p) => apis.Shop?.ack?.(p.ids),
   "shop.owned": (apis) => apis.Shop?.owned?.(),
@@ -2584,8 +2627,9 @@ function shopLotteryOf(raw, product) {
     odds.push({ sku: entry.sku, name: text(entry.name), percent: entry.percent });
   }
   if (odds.length === 0) return null;
+  const multi = shopMultiOf(raw.multi);
   if (raw.duplicatePolicy === "stack") {
-    return { ...product, odds, duplicatePolicy: "stack", fallback: null };
+    return { ...product, odds, duplicatePolicy: "stack", fallback: null, ...multi };
   }
   const fallback = raw.fallback;
   if (raw.duplicatePolicy !== "fallback" || !fallback || typeof fallback.sku !== "string")
@@ -2595,8 +2639,15 @@ function shopLotteryOf(raw, product) {
     ...product,
     odds,
     duplicatePolicy: "fallback",
-    fallback: { sku: fallback.sku, name: text(fallback.name) }
+    fallback: { sku: fallback.sku, name: text(fallback.name) },
+    ...multi
   };
+}
+function shopMultiOf(raw) {
+  if (!raw || typeof raw !== "object") return {};
+  if (!Number.isInteger(raw.count) || raw.count < 2) return {};
+  if (typeof raw.priceJpy !== "number" || !(raw.priceJpy > 0)) return {};
+  return { multi: { count: raw.count, priceJpy: raw.priceJpy } };
 }
 function shopProductsOf(raw) {
   if (!raw || typeof raw !== "object" || !Array.isArray(raw.products)) return null;
@@ -2615,6 +2666,22 @@ function shopPurchaseOf(raw) {
     result.drawnSku = raw.drawnSku;
     result.fallback = raw.fallback;
   }
+  return result;
+}
+function shopDrawOf(raw) {
+  if (!raw || typeof raw !== "object" || typeof raw.sku !== "string" || !raw.sku) return null;
+  if (typeof raw.drawnSku !== "string" || !raw.drawnSku) return null;
+  if (typeof raw.fallback !== "boolean") return null;
+  return { sku: raw.sku, drawnSku: raw.drawnSku, fallback: raw.fallback };
+}
+function shopPurchaseMultiOf(raw) {
+  if (!raw || typeof raw !== "object" || typeof raw.status !== "string" || !raw.status) return null;
+  const result = { status: raw.status };
+  if (raw.status !== "purchased" || !Array.isArray(raw.draws) || raw.draws.length === 0) {
+    return result;
+  }
+  const draws = raw.draws.map(shopDrawOf);
+  if (draws.every((draw) => draw !== null)) result.draws = draws;
   return result;
 }
 function shopGrantOf(raw) {
@@ -2802,7 +2869,7 @@ function createRoom(source, info, onClosed) {
 }
 
 // src/sdk.js
-var VERSION = "0.29.0";
+var VERSION = "0.30.0";
 var REQUIRED_PROTOCOL_VERSION = 1;
 var PLAYER_STATE_PROTOCOL_VERSION = 2;
 var SHARE_PROTOCOL_VERSION = 3;
@@ -2823,6 +2890,7 @@ var SIGN_IN_PROTOCOL_VERSION = 16;
 var SERVER_TIME_PROTOCOL_VERSION = 16;
 var NOTIFICATIONS_PROTOCOL_VERSION = 17;
 var PEER_PROFILE_PROTOCOL_VERSION = 18;
+var SHOP_MULTI_PROTOCOL_VERSION = 19;
 var SHOP_SKU_PATTERN = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
 var SHOP_ACK_MAX_IDS = 100;
 var UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -3074,6 +3142,23 @@ function createGRush(options = {}) {
         );
       }
       return mapped("shop.purchase", { sku }, required(shopPurchaseOf), SHOP_PROTOCOL_VERSION);
+    },
+    purchaseMulti(sku) {
+      const active = backend();
+      if (!active.isAvailable() || active.protocolVersion() < SHOP_MULTI_PROTOCOL_VERSION) {
+        return Promise.resolve(unsupported());
+      }
+      if (typeof sku !== "string" || !SHOP_SKU_PATTERN.test(sku)) {
+        return Promise.resolve(
+          failure(CODES.invalidParams, "sku must be 1-64 lowercase letters, digits, or _ . - .")
+        );
+      }
+      return mapped(
+        "shop.purchaseMulti",
+        { sku },
+        required(shopPurchaseMultiOf),
+        SHOP_MULTI_PROTOCOL_VERSION
+      );
     },
     pending: () => mapped("shop.pending", void 0, listIn("grants", shopGrantOf), SHOP_PROTOCOL_VERSION),
     ack(ids) {

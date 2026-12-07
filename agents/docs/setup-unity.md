@@ -4,15 +4,17 @@
 > 元のページ: https://gamerush.jp/sdk#unity
 
 <a id="unity"></a>
-## Unity
+## Unity（非推奨）
+
+**Unity の SDK は非推奨です。今ある API は引き続き動きますが、新しい機能は [JavaScript・TypeScript](setup-javascript.md#javascript) の SDK にだけ足します。**
 
 ### 導入
 
-Package Manager の **Add package from git URL...** に `https://github.com/gamerush-jp/grush-sdk-unity.git#v1.27.1` を入れてください。`#` の後ろが版で、新しい版へ上げるときはここを書き換えます。Unity 2021.3 以降、ビルドターゲットは WebGL です。パッケージ識別子は `cc.gamerush.sdk` です（ソースは [grush-sdk-unity](https://github.com/gamerush-jp/grush-sdk-unity)）。
+Package Manager の **Add package from git URL...** に `https://github.com/gamerush-jp/grush-sdk-unity.git#v1.28.0` を入れてください。`#` の後ろが版で、新しい版へ上げるときはここを書き換えます。Unity 2021.3 以降、ビルドターゲットは WebGL です。パッケージ識別子は `cc.gamerush.sdk` です（ソースは [grush-sdk-unity](https://github.com/gamerush-jp/grush-sdk-unity)）。
 
 入れると **GameRush** メニューが増え、Unity から出ずにログインしてビルドを上げられます（[Unity Editor からアップロードする](editor-upload.md#editor-upload)）。
 
-AI エージェント（Claude Code・Codex など）向けに、開発者向けの文書と同じ内容の Markdown を SDK に同梱しています。メニューの **GameRush/AI エージェント向けの文書を入れる** で、プロジェクトのフォルダの `.gamerush/` に入り、プロジェクトの `AGENTS.md`（あれば `CLAUDE.md` も）から指されます。Unity `v1.22.0` 以降の SDK で使えます。
+AI エージェント（Claude Code・Codex など）向けに、開発者向けの文書を Markdown にして SDK に同梱しています。同梱の文書は `v1.28.0` を出した時点の内容で、それより後の開発者向けの文書の変更は入りません。メニューの **GameRush/AI エージェント向けの文書を入れる** で、プロジェクトのフォルダの `.gamerush/` に入り、プロジェクトの `AGENTS.md`（あれば `CLAUDE.md` も）から指されます。Unity `v1.22.0` 以降の SDK で使えます。
 
 ### API
 

@@ -12,8 +12,8 @@ const MANIFEST_TIMEOUT_MS = 3000;
 export const MOCK_ANALYTICS_MAX_EVENTS = 200;
 // The newest protocol the mock implements (playerState.onPreview needs 10, shop needs 12, invites need 13,
 // lotteries in the shop need 15, the sign-in prompt and the server time need 16, notifications need 17, the profile
-// of a player from the room needs 18).
-const MOCK_PROTOCOL_VERSION = 18;
+// of a player from the room needs 18, a lottery's multi-draw needs 19).
+const MOCK_PROTOCOL_VERSION = 19;
 // The most friends one invite sheet lets the player pick, as in GameRush.
 const INVITE_MAX_RECIPIENTS = 30;
 // The same rules GameRush applies to the mode and the room code of an invite.
@@ -694,6 +694,7 @@ export function createMockBackend(config) {
     "trade.report": social.handlers.reportTrade,
     "shop.products": shop.handlers.products,
     "shop.purchase": shop.handlers.purchase,
+    "shop.purchaseMulti": shop.handlers.purchaseMulti,
     "shop.pending": shop.handlers.pending,
     "shop.ack": shop.handlers.ack,
     "shop.owned": shop.handlers.owned,

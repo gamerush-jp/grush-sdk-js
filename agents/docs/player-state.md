@@ -16,7 +16,7 @@
 | 4KB 以下 | — |
 | base64 のような読めない長い文字列を含まない（英数字と `+` `/` `-` `_` だけでできた 256 文字以上の文字列。末尾に `=` が 2 つまで付いたものも含む） | 通報されたとき人間が読めないとモデレーションが成立しない |
 
-このほか、配列とオブジェクトの入れ子が 3000 段を超える payload と、キーか値に、対になっていないサロゲート（UTF-16 の文字列を文字の途中で切った切れ端）が届いた payload と、キーか値に NUL（U+0000）を含む payload は受け付けません。GameRush が JSON として保存できないためです。切れ端が届くのは、JavaScript の文字列に入った切れ端と、Unity の payload に JSON のエスケープ（`\ud83d` など）で書いた切れ端です。Unity と Godot は、文字列にそのまま入った切れ端を U+FFFD に替えて送るので、その切れ端では断られず、切れ端だけが違うキーは同じキーになります。Godot の入れ子の上限は、3000 段より低くなります（[Godot 4](setup-godot.md#godot)）。
+このほか、配列とオブジェクトの入れ子が 3000 段を超える payload と、キーか値に、対になっていないサロゲート（UTF-16 の文字列を文字の途中で切った切れ端）が届いた payload と、キーか値に NUL（U+0000）を含む payload は受け付けません。GameRush が JSON として保存できないためです。切れ端が届くのは、JavaScript の文字列に入った切れ端と、Unity の payload に JSON のエスケープ（`\ud83d` など）で書いた切れ端です。Unity と Godot は、文字列にそのまま入った切れ端を U+FFFD に替えて送るので、その切れ端では断られず、切れ端だけが違うキーは同じキーになります。Godot の入れ子の上限は、3000 段より低くなります（[Godot 4（非推奨）](setup-godot.md#godot)）。
 
 Unity の `payload` は、書き込みでは生の JSON 文字列で渡します。読み取りでは、応答の生 JSON である `GRushPlayerStatePage.RawJson` を自前のパーサへ渡し、`state.payload`（`GetMineAsync`・`SetMineAsync`）か `states[].payload`（`GetAsync`・`SampleAsync`）から読んでください（ランキングの `metadata` と同じです）。Godot は辞書、JavaScript はオブジェクトです。
 

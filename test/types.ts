@@ -226,6 +226,19 @@ async function useSdk(): Promise<void> {
   void percents;
   void policy;
   void fallbackName;
+  const multiCount: number | undefined = lottery?.multi?.count;
+  const multiPrice: number | undefined = lottery?.multi?.priceJpy;
+  void multiCount;
+  void multiPrice;
+  const multi = await GRush.shop.purchaseMulti("box");
+  if (multi.ok && multi.value.status === "purchased") {
+    const drawn: string[] = multi.value.draws?.map((draw) => draw.drawnSku) ?? [];
+    const substituted: boolean[] = multi.value.draws?.map((draw) => draw.fallback) ?? [];
+    void drawn;
+    void substituted;
+  }
+  // @ts-expect-error a multi-draw is never alreadyOwned's single result: it has no sku of its own.
+  if (multi.ok) void multi.value.sku;
   const bought = await GRush.shop.purchase("gem_pack.100");
   // A status the type does not list (one an older GameRush returned, or a new one) still compares as a string.
   if (bought.ok && bought.value.status === "redirecting") void 0;
@@ -279,6 +292,7 @@ async function useSdk(): Promise<void> {
       ],
       duplicatePolicy: "fallback",
       fallbackSku: "potion",
+      multi: { count: 10, priceJpy: 1000 },
     },
   ];
   // A type this SDK does not know still type-checks, as before lotteries; the mock leaves the product out.
@@ -286,6 +300,7 @@ async function useSdk(): Promise<void> {
     { sku: "next", name: "Next", priceJpy: 120, type: "subscription" },
   ];
   local.mock.config.shopLotteryDraw = "sword";
+  local.mock.config.shopLotteryDraw = ["sword", "potion"];
   local.mock.config.shopLotteryDraw = null;
   local.mock.config.shopPurchaseStatus = "cancelled";
   local.mock.config.shopPurchaseStatus = "purchased";

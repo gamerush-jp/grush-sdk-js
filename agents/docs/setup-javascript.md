@@ -13,7 +13,7 @@ HTML と JavaScript で書いたゲームと、Phaser などを TypeScript で�
 [grush-sdk-js](https://github.com/gamerush-jp/grush-sdk-js) の `grush-sdk.js`（グローバル版）か `grush-sdk.mjs`（ES Modules 版）をゲームのフォルダへコピーするか、CDN から読んでください。依存はありません。CDN から読むときは版を固定してください。版を固定しないと、アップロード済みのビルドの挙動が後から変わります。
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.29.0/grush-sdk.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.30.0/grush-sdk.js"></script>
 <script>
   GRush.leaderboards.submit("high_score", 12000).then((result) => {
     if (result.ok) console.log("rank", result.value.rank);
@@ -41,7 +41,7 @@ AI エージェント（Claude Code・Codex など）向けに、開発者向け
 SDK には TypeScript の型（`grush-sdk.d.ts`）が入っていて、別のパッケージは要りません。npm には出していないので、GitHub から版を固定して入れてください。Vite などのバンドラでビルドすると、SDK はゲームのビルドに含まれます。
 
 ```bash
-npm install github:gamerush-jp/grush-sdk-js#v0.29.0
+npm install github:gamerush-jp/grush-sdk-js#v0.30.0
 ```
 
 ```typescript
@@ -98,7 +98,7 @@ if (joined.ok) {
 - `GRush.cloudSave` は、本人だけが読むクラウドセーブです。他プレイヤーへは見えません。ゲストは `signInRequired` になります。ゲストの分を端末に置くときは、下の「クラウドセーブの端末への保存」の `fallback: "local"` を使います。
 - クラウドセーブの payload は、JSON にして 256KB までです。サインインしてクラウドへ保存するときは、配列とオブジェクトの入れ子は 3000 段までで、キーにも値にも、対になっていないサロゲート（UTF-16 の文字列を文字の途中で切った切れ端）か NUL（U+0000）を含む文字列は入れられません。外れると `invalidParams` になります。スロット名は英数字と `.` `_` `:` `-` の 1〜64 文字で、省略すると `default` です。
 - サインインしているときの `save` は、GameRush が端末に控えた時点で成功を返し、クラウドへはまとめて送ります。返る項目の `synced`（JavaScript SDK `v0.19.0` から）が `false` なら、まだクラウドへ届いていません。届く前でも、同じ端末の `load` は最後に保存した中身を返します。`revision` は、クラウドに書けたときに付くと見込んだ版で、次の `save` の `baseRevision` にそのまま渡せます。保存の回数に GameRush が決めた上限はありませんが、毎フレームは呼ばず、区切りのよいところで保存してください。
-- 別の端末の方が新しく、控えた保存をクラウドへ送れなかったときは、クラウドを上書きしません。そのスロットの次の `save` が `conflict` になるので、`load` してから書き直してください。`shop.purchase`・`shop.ack`・`trade.create`・`trade.accept`・`trade.ack` は、呼ぶ前に控えた保存をクラウドへ送り切ります。送り切れなければ `unavailable` になるので、時間を置いて呼び直してください。
+- 別の端末の方が新しく、控えた保存をクラウドへ送れなかったときは、クラウドを上書きしません。そのスロットの次の `save` が `conflict` になるので、`load` してから書き直してください。`shop.purchase`・`shop.purchaseMulti`・`shop.ack`・`trade.create`・`trade.accept`・`trade.ack` は、呼ぶ前に控えた保存をクラウドへ送り切ります。送り切れなければ `unavailable` になるので、時間を置いて呼び直してください。
 - 15 秒待っても GameRush から答えが無ければ `timeout` で返り、Promise が止まったままになることはありません。`timeout` の `save` は届いたかどうか分からないので、`load` で確かめてから書き直すか、`baseRevision` を付けて送り直してください。
 - ゲームを止めたときの `visibilitychange` と時計の扱いは、[一時停止](sdk-basics.md#pause) にあります。セーブは止められたときに送ってください。
 - `GRush.preview.isActive()` と `GRush.preview.onChange(handler)`（JavaScript SDK `v0.29.0` から）は、閲覧モードのカードでゲームを動かしている間かどうかを読みます。対応の名乗り方と、その間に見せるものは、[閲覧中のプレビュー](pause-and-touch.md#pause-preview) にあります。
