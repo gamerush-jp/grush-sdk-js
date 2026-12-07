@@ -71,6 +71,7 @@ const INVOKERS = {
   "trade.report": (apis, p) => apis.Trade?.report?.(p.tradeId),
   "shop.products": (apis) => apis.Shop?.products?.(),
   "shop.purchase": (apis, p) => apis.Shop?.purchase?.(p.sku),
+  "shop.purchaseMulti": (apis, p) => apis.Shop?.purchaseMulti?.(p.sku),
   "shop.pending": (apis) => apis.Shop?.pending?.(),
   "shop.ack": (apis, p) => apis.Shop?.ack?.(p.ids),
   "shop.owned": (apis) => apis.Shop?.owned?.(),

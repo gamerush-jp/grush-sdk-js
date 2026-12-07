@@ -62,7 +62,7 @@ const near = await GRush.leaderboards.aroundMe("high_score", { range: 5 });
 | 投稿上限（1 つの session で 60 件、1 人毎分 12 件） | 429 | `RateLimited` |
 | ホストに再生中のセッションが無い（投稿がサーバへ届かない） | — | `Unavailable` |
 
-対になっていないサロゲートが GameRush へ届くのは、JavaScript の文字列に入った切れ端と、Unity の `metadataJson` に JSON のエスケープ（`\ud83d` など）で書いた切れ端です。Unity と Godot は、文字列にそのまま入った切れ端を U+FFFD に替えて送るので、その切れ端では弾かれません。そのため切れ端だけが違う `metadata` のキーは同じキーになり、切れ端だけが違う `operationId` は同じ値になって、同じ投稿の再送として扱われます。Godot の `metadata` の入れ子の上限は、3000 段より低くなります（[Godot 4](setup-godot.md#godot)）。
+対になっていないサロゲートが GameRush へ届くのは、JavaScript の文字列に入った切れ端と、Unity の `metadataJson` に JSON のエスケープ（`\ud83d` など）で書いた切れ端です。Unity と Godot は、文字列にそのまま入った切れ端を U+FFFD に替えて送るので、その切れ端では弾かれません。そのため切れ端だけが違う `metadata` のキーは同じキーになり、切れ端だけが違う `operationId` は同じ値になって、同じ投稿の再送として扱われます。Godot の `metadata` の入れ子の上限は、3000 段より低くなります（[Godot 4（非推奨）](setup-godot.md#godot)）。
 
 集約が `best` の枠で、自己ベストを超えない値域内の値を `metadata` なしで投稿したときは、何も保存しないので、有効プレイ・session・投稿上限の条件では弾かれません。成功として今の値と順位が返り、`Updated` / `updated` は `false` です。投稿上限にも数えません。自分のエントリが作者に非表示にされているときは、この扱いになりません。
 

@@ -137,3 +137,75 @@ if (bought.ok && bought.value.status === "purchased") await receiveItems();
 結果が `purchased` のときは、渡したアイテムの sku も載ります（Unity は `GRushShopPurchaseResult.Sku`、Godot は `shop.purchase_detail(sku)` の `sku`、JavaScript は `sku`）。`protocolVersion` 15 以上の GameRush と、Unity `v1.23.0`・Godot `v1.20.0`・JavaScript `v0.24.0` 以降の SDK で読めます。載らないこともあるので、届いたアイテムを見せる演出に使い、セーブへの反映は受け取り待ちの付与で行ってください。
 
 購入はプレイヤーが確かめるのを待つので、結果まで最大 10 分かかります。
+
+### 抽選の多連
+
+抽選の商品（買うたびに、同じゲームの買い切りか消費のアイテムを 1 つ、登録した確率で引いて渡す商品）は、多連を持てます。多連は、1 回の購入で 2〜11 回をまとめて引く買い方で、回数と価格は作者が抽選の商品ごとに決めます（[アイテムの販売の API](http-api-shop.md#shop)）。多連を持つ抽選は、商品の一覧に、回数と、多連の 1 回の購入の税込みの価格が載ります。
+
+```csharp
+// Unity
+// 多連のある抽選は、MultiCount（回数）が 0 より大きい。
+var catalog = await GRush.Shop.ProductsAsync();
+var box = catalog.Value.Products.First(product => product.Sku == "box");
+if (box.MultiCount > 0) ShowMultiButton(box.MultiCount, box.MultiPriceJpy);
+
+// 買う: 先にセーブを保存する。
+SaveGame(save);
+var bought = await GRush.Shop.PurchaseMultiAsync("box");
+if (bought.Ok && bought.Value.Status == GRushShopPurchaseStatus.Purchased)
+{
+    // 引いた結果は演出に使う。セーブへの反映は、受け取り待ちの付与で行う。
+    foreach (var draw in bought.Value.Draws) ShowDraw(draw.DrawnSku, draw.Sku, draw.Fallback);
+    await ReceiveItemsAsync();
+}
+```
+
+```gdscript
+# Godot
+# 多連のある抽選は、multi（count と price_jpy）を持つ。無い抽選は null。
+func show_shop() -> void:
+    var catalog: Dictionary = await GRush.shop.products()
+    for product in catalog["value"]["products"]:
+        if product.get("multi") != null:
+            show_multi_button(product["sku"], product["multi"]["count"], product["multi"]["price_jpy"])
+
+# 買う: 先にセーブを保存する。
+func buy_multi(sku: String) -> void:
+    save_game(save)
+    var bought: Dictionary = await GRush.shop.purchase_multi(sku)
+    if bought["ok"] and bought["value"]["status"] == "purchased":
+        # 引いた結果は演出に使う。セーブへの反映は、受け取り待ちの付与で行う。
+        for draw in bought["value"]["draws"]:
+            show_draw(draw["drawn_sku"], draw["sku"], draw["fallback"])
+        await receive_items()
+```
+
+```javascript
+// JavaScript
+// 多連のある抽選は、multi（count と priceJpy）を持つ。
+const catalog = await GRush.shop.products();
+const box = catalog.value.products.find((product) => product.sku === "box");
+if (box.multi) showMultiButton(box.multi.count, box.multi.priceJpy);
+
+// 買う: 先にセーブを保存する。
+await GRush.cloudSave.save(save);
+const bought = await GRush.shop.purchaseMulti("box");
+if (bought.ok && bought.value.status === "purchased") {
+  // 引いた結果は演出に使う。セーブへの反映は、受け取り待ちの付与で行う。
+  for (const draw of bought.value.draws ?? []) showDraw(draw.drawnSku, draw.sku, draw.fallback);
+  await receiveItems();
+}
+```
+
+| 項目 | Unity | Godot | JavaScript |
+|---|---|---|---|
+| 商品の多連の回数と価格 | `GRushShopProduct.MultiCount`・`MultiPriceJpy`（多連が無ければ 0） | `multi` の `count`・`price_jpy`（多連が無ければ `null`） | `multi` の `count`・`priceJpy`（多連が無ければ載らない） |
+| 多連で買う | `Shop.PurchaseMultiAsync(sku)` | `shop.purchase_multi(sku)` | `shop.purchaseMulti(sku)` |
+| 引いた結果 | `GRushShopPurchaseMultiResult.Draws`（`Sku`・`DrawnSku`・`Fallback`） | `draws`（`sku`・`drawn_sku`・`fallback`） | `draws`（`sku`・`drawnSku`・`fallback`） |
+
+- 多連の購入の結果（status）は `purchased`・`pending`・`cancelled` で、意味は上の表と同じです。`alreadyOwned` は返りません。
+- 結果が `purchased` のときは、引いた結果が引いた順に載ります。1 回ぶんは、渡したアイテムの sku（受け取り待ちの付与の sku と同じ）・当たったアイテムの sku・持っている買い切りのアイテムが当たって代わりのアイテムを渡したかどうかです。載らないこともあるので（Unity と Godot では空の配列）、当たったアイテムを見せる演出に使い、セーブへの反映は受け取り待ちの付与で行ってください。
+- 1 回の多連の購入は、引いた回数ぶんの付与を受け取り待ちに入れます。付与の ID は 1 回ごとに別です。単発の購入と同じく、受け取り待ちを読んでセーブに反映し、保存してから ack します。
+- 多連を持たない抽選と、抽選でない商品に呼ぶと `Unavailable` です。買える場所・確かめ方・ゲストの扱いは、単発の購入と同じです。
+- 多連は `protocolVersion` 20 以上の GameRush と、Unity `v1.29.0`・Godot `v1.26.0`・JavaScript `v0.31.0` 以降の SDK で使えます。それより古い GameRush では、多連の購入は `Unsupported` です。Unity は `GRush.IsShopMultiAvailable` で確かめられます。
+- エディタやローカルで試すモックでは、抽選の商品に多連の回数と価格を置けます（Unity は `GRushMockShop.DefineLotteryMulti`、Godot と JavaScript は商品の `multi`）。モックは回数ぶんを確率どおりに引き、同じ多連の中で同じ買い切りのアイテムが 2 度当たると、2 度目をかぶりとして扱います。

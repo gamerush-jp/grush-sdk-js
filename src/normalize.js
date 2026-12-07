@@ -336,8 +336,9 @@ function shopLotteryOf(raw, product) {
     odds.push({ sku: entry.sku, name: text(entry.name), percent: entry.percent });
   }
   if (odds.length === 0) return null;
+  const multi = shopMultiOf(raw.multi);
   if (raw.duplicatePolicy === "stack") {
-    return { ...product, odds, duplicatePolicy: "stack", fallback: null };
+    return { ...product, odds, duplicatePolicy: "stack", fallback: null, ...multi };
   }
   const fallback = raw.fallback;
   if (raw.duplicatePolicy !== "fallback" || !fallback || typeof fallback.sku !== "string")
@@ -348,7 +349,17 @@ function shopLotteryOf(raw, product) {
     odds,
     duplicatePolicy: "fallback",
     fallback: { sku: fallback.sku, name: text(fallback.name) },
+    ...multi,
   };
+}
+
+// A lottery's multi-draw, as { multi } to spread into the product. A lottery without one, or with one that
+// cannot be read, is still sold by the single draw, so it stays in the list without multi.
+function shopMultiOf(raw) {
+  if (!raw || typeof raw !== "object") return {};
+  if (!Number.isInteger(raw.count) || raw.count < 2) return {};
+  if (typeof raw.priceJpy !== "number" || !(raw.priceJpy > 0)) return {};
+  return { multi: { count: raw.count, priceJpy: raw.priceJpy } };
 }
 
 export function shopProductsOf(raw) {
@@ -373,6 +384,26 @@ export function shopPurchaseOf(raw) {
     result.drawnSku = raw.drawnSku;
     result.fallback = raw.fallback;
   }
+  return result;
+}
+
+function shopDrawOf(raw) {
+  if (!raw || typeof raw !== "object" || typeof raw.sku !== "string" || !raw.sku) return null;
+  if (typeof raw.drawnSku !== "string" || !raw.drawnSku) return null;
+  if (typeof raw.fallback !== "boolean") return null;
+  return { sku: raw.sku, drawnSku: raw.drawnSku, fallback: raw.fallback };
+}
+
+// draws lists every draw of the purchase in order, sent with "purchased" only when GameRush knows them all. A
+// list with a draw that cannot be read is left out whole: part of a multi-draw is not its result.
+export function shopPurchaseMultiOf(raw) {
+  if (!raw || typeof raw !== "object" || typeof raw.status !== "string" || !raw.status) return null;
+  const result = { status: raw.status };
+  if (raw.status !== "purchased" || !Array.isArray(raw.draws) || raw.draws.length === 0) {
+    return result;
+  }
+  const draws = raw.draws.map(shopDrawOf);
+  if (draws.every((draw) => draw !== null)) result.draws = draws;
   return result;
 }
 
