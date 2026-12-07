@@ -40,6 +40,8 @@ const INVOKERS = {
   "app.getServerTime": (apis) => apis.Time?.getServerTime?.(),
   "notifications.schedule": (apis, p) => apis.Notifications?.schedule?.(p.key),
   "notifications.cancel": (apis, p) => apis.Notifications?.cancel?.(p.key),
+  "achievements.unlock": (apis, p) => apis.Achievements?.unlock?.(p.key),
+  "achievements.list": (apis) => apis.Achievements?.list?.(),
   "leaderboard.list": (apis) => apis.Leaderboards?.list(),
   "leaderboard.submit": (apis, p) =>
     apis.Leaderboards?.submit(p.key, p.value, p.metadata, p.operationId),
@@ -104,6 +106,7 @@ function currentApis() {
     Player: runtimeApi("Player"),
     Time: runtimeApi("Time"),
     Notifications: runtimeApi("Notifications"),
+    Achievements: runtimeApi("Achievements"),
     Leaderboards: runtimeApi("Leaderboards"),
     PlayerState: runtimeApi("PlayerState"),
     Net: runtimeApi("Net"),

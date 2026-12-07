@@ -4,6 +4,8 @@ import { MAX_MESSAGE_BYTES } from "./bytes.js";
 import { SHOP_PRICES_JPY } from "./mock-shop.js";
 import {
   acceptResultOf,
+  achievementOf,
+  achievementUnlockOf,
   cloudSaveOf,
   countOf,
   flagOf,
@@ -34,7 +36,7 @@ import {
 import { CODES, failure, ok, unsupported } from "./result.js";
 import { createRoom } from "./room.js";
 
-export const VERSION = "0.29.0";
+export const VERSION = "0.30.0";
 const REQUIRED_PROTOCOL_VERSION = 1;
 const PLAYER_STATE_PROTOCOL_VERSION = 2;
 const SHARE_PROTOCOL_VERSION = 3;
@@ -68,6 +70,8 @@ const SERVER_TIME_PROTOCOL_VERSION = 16;
 const NOTIFICATIONS_PROTOCOL_VERSION = 17;
 // net.openPeerProfile. Older runtimes cannot show the profile sheet of a player from the room.
 const PEER_PROFILE_PROTOCOL_VERSION = 18;
+// achievements.unlock and list. Older runtimes cannot reach the achievements the author defined.
+const ACHIEVEMENTS_PROTOCOL_VERSION = 19;
 // The sku rule GameRush applies when the author registers a product. A sku that cannot exist is rejected
 // here instead of reaching GameRush.
 const SHOP_SKU_PATTERN = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
@@ -396,6 +400,24 @@ export function createGRush(options = {}) {
     onPending: (handler) => shopRelay.subscribe(handler),
   };
 
+  // The game passes only the key. GameRush checks it, records the unlock and shows the unlock toast itself.
+  const achievements = {
+    unlock: (key) =>
+      mapped(
+        "achievements.unlock",
+        { key },
+        required(achievementUnlockOf),
+        ACHIEVEMENTS_PROTOCOL_VERSION,
+      ),
+    list: () =>
+      mapped(
+        "achievements.list",
+        undefined,
+        listIn("achievements", achievementOf),
+        ACHIEVEMENTS_PROTOCOL_VERSION,
+      ),
+  };
+
   // A GameRush older than protocol 5 does not know `fallback`. The option is dropped there instead of
   // failing the call, so signed-in players keep saving to the cloud as before.
   function withFallback(params, extra) {
@@ -612,6 +634,7 @@ export function createGRush(options = {}) {
     player,
     time,
     notifications,
+    achievements,
     leaderboards,
     playerState,
     inbox,

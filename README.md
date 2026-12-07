@@ -17,7 +17,7 @@ git submodule add https://github.com/gamerush-jp/grush-sdk-js.git vendor/grush-s
 ```
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.29.0/grush-sdk.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.30.0/grush-sdk.js"></script>
 ```
 
 CDN から読むときは版を固定すること（`@main` だと、アップロード済みのビルドの挙動が後から変わる）。
@@ -56,7 +56,7 @@ CDN から読むときは版を固定すること（`@main` だと、アップ�
 型（`grush-sdk.d.ts`）が入っているので、別のパッケージは要らない。npm には出していないので、GitHub から版を固定して入れる。
 
 ```bash
-npm install github:gamerush-jp/grush-sdk-js#v0.29.0
+npm install github:gamerush-jp/grush-sdk-js#v0.30.0
 ```
 
 ```ts
@@ -90,6 +90,8 @@ if (self.ok) console.log(self.value.pseudoId);
 | `GRush.player.requestSignIn()` | `{ status: "opened" \| "alreadySignedIn" }`（ゲストにサインインのシートを出す。下記） |
 | `GRush.time.getServerTime()` | `{ serverTimeMs }`（サーバの時刻。下記） |
 | `GRush.notifications.schedule(key)` / `cancel(key)` | `{ key, scheduled }`（Studio で定めた通知の予約と取り消し。下記） |
+| `GRush.achievements.unlock(key)` | `{ newlyUnlocked, achievement }`（Studio で定めた実績の解除。下記） |
+| `GRush.achievements.list()` | 実績 `{ key, title, description, icon, rewardKind, hidden, unlocked, unlockedAtMs }` の配列（下記） |
 | `GRush.leaderboards.list()` | ランキング定義の配列（定義は Studio かビルドの `grush.json` で作者が宣言する） |
 | `GRush.leaderboards.submit(key, value, { metadata, operationId })` | `{ accepted, updated, value, rank, verified }` |
 | `GRush.leaderboards.top(key, { limit, offset })` / `aroundMe(key, { range })` / `friends(key, { limit })` | `{ key, title, entries, total, verified, ... }` |
@@ -119,7 +121,7 @@ if (self.ok) console.log(self.value.pseudoId);
 | `GRush.net.invite()` | `{ status: "sent" \| "cancelled", count }`（今いる部屋へフレンドを招く。下記） |
 | `GRush.net.openPeerProfile(pseudoId)` | `{ status: "closed" }`（部屋の相手のプロフィールを見せてフォローできるようにする。下記） |
 
-失敗時の `code` は `unsupported` / `unavailable` / `timeout` / `rateLimited`（`retryAfterMs` 付き）/ `signInRequired` / `consentDeclined` / `invalidParams` / `conflict`（クラウドセーブの版ずれ）/ `previewRequired`（`onPreview` を購読せずに他プレイヤーの公開状態を読んだ）/ `notificationNotFound`（Studio で定めていない通知の `key`）/ `internal`。
+失敗時の `code` は `unsupported` / `unavailable` / `timeout` / `rateLimited`（`retryAfterMs` 付き）/ `signInRequired` / `consentDeclined` / `invalidParams` / `conflict`（クラウドセーブの版ずれ）/ `previewRequired`（`onPreview` を購読せずに他プレイヤーの公開状態を読んだ）/ `notificationNotFound`（Studio で定めていない通知の `key`）/ `achievementNotFound`（Studio で定めていないか無効にした実績の `key`）/ `internal`。
 
 集約が `sum` のランキングへ投稿を再送するときは、必ず同じ `operationId` を渡すこと。渡さないと二重に加算される。
 
@@ -188,6 +190,32 @@ await GRush.notifications.cancel("stamina");
 - ゲストは `signInRequired`、Studio で定めていない `key` は `notificationNotFound`、形の合わない `key`（英小文字・数字・`_`・`-` の 32 文字まで）は `invalidParams`、古い GameRush（`protocolVersion` 17 未満）と GameRush の外では `unsupported`
 - 2 秒に 1 回より多く呼ぶと（続けて 5 回までは通る）`rateLimited`
 - モックは `GRush.mock.config.notifications`（既定は空）に置いた `key` だけを受け、通知は送らない
+
+### 実績
+
+GameRush の Studio で定めた実績（名前の `key`・言語ごとのタイトルと説明・絵柄）を、ゲームの中から解除し、一覧を読む。何をしたら解除かはゲームが決め、GameRush は誰がどの実績を解除したかを記録する。
+
+```js
+// 最初のステージをクリアしたら解除する（Studio で key "first_clear" を定める）
+const unlocked = await GRush.achievements.unlock("first_clear");
+if (unlocked.ok && unlocked.value.newlyUnlocked) playFanfare();
+
+// 実績の画面を出す
+const list = await GRush.achievements.list();
+if (list.ok) {
+  for (const item of list.value) drawAchievement(item.title ?? "???", item.icon, item.unlocked);
+}
+```
+
+- `unlock` の値は `{ newlyUnlocked, achievement }`。初めて解除したときだけ `newlyUnlocked` が `true` で、GameRush が解除のトースト（Studio で定めたタイトルと絵柄）を出す。トーストの文言と絵柄はゲームから渡せない。埋め込みではトーストは出ない
+- 解除済みの実績を送り直しても失敗にならず、`newlyUnlocked: false` と初めて解除した時刻が返る。起動のたびに送り直してよい
+- `list` は、有効な実績を Studio の並びの順で返す。実績は `{ key, title, description, icon, rewardKind, hidden, unlocked, unlockedAtMs }`。`title` と `description` はプレイヤーの表示言語で選んだ文言、`unlockedAtMs` は初めて解除した時刻（UNIX 時刻のミリ秒。解除していなければ `null`）
+- 隠し実績（`hidden`）は、プレイヤーが解除するまで `title` も `description` も `null`。解除する前に題を見せたいゲームは、自分で文言を持つ。`description` は、作者が説明を書いていないときも `null`
+- `icon` は GameRush が用意した絵柄の名前（`trophy`・`medal`・`star` など）、`rewardKind` は `none` か `badge`。どちらも、知らない値が増えても読めるよう文字列のまま渡す
+- ゲストは `list` を読めるが、どれも `unlocked` が `false` で、`unlock` は `signInRequired`
+- `unlock` は、Studio で定めていないか無効にした `key` が `achievementNotFound`、形の合わない `key`（英小文字・数字・`_`・`-` の 32 文字まで）が `invalidParams`、閲覧中のプレビューの間と GameRush が解除を記録できないときが `unavailable`。2 秒に 1 回より多く呼ぶと（続けて 5 回までは通る）`rateLimited`。`list` は 5 秒に 1 回より多く呼ぶと（続けて 2 回までは通る）`rateLimited`
+- 古い GameRush（`protocolVersion` 19 未満）と GameRush の外では、どちらも `unsupported`
+- モックは `GRush.mock.config.achievements`（既定は空）に置いた実績を返し、その `key` の解除だけを受ける。トーストは出さない（下の「ローカルでの動作確認」）
 
 ### クラウドセーブ
 
@@ -599,7 +627,7 @@ if (GRush.backend === "mock") {
 
 モックは実サーバと同じ縛り（宣言していない key への投稿・値域外・int の枠への小数・公開プレイヤー状態の 4KB と base64 らしい文字列・公開プレイヤー状態とクラウドへ保存するクラウドセーブの、3000 段を超える入れ子と対になっていないサロゲート・ランキングの metadata の同じ誤りと、対になっていないサロゲートを含む operationId・ゲストのクラウドセーブと通報・部屋コードの形式）で弾く。有効プレイ 10 秒未満の投稿と投稿頻度の上限は再現しない。`signedIn: false` のとき `fallback: "local"` 付きのクラウドセーブは、モックの中の端末の保存先に読み書きし（`reset()` で消える）、`signedIn` を `true` に戻すとクラウドへ書けるようになる。共有は確認シートを出さず、`shareStatus`（既定 `"opened"`）をそのまま返す。`launchParams` は GameRush と同じ制限で確かめ、合わなければ `invalidParams`。本文と画像の検査はしないので、弾かれる本文は GameRush 上で確かめる。
 
-アナリティクスのモックは、GameRush と同じ検査をして、通ったイベントを1件ずつコンソールに出し、直近の 200 件を `GRush.mock.analyticsEvents()` で返す（`reset()` で空になる）。弾いたイベントは、GameRush と同じく理由ごとに1回だけコンソールに警告する（`reset()` でまた出る）。どこへも送らない。前面に出るまでの 30 件の溜め・本体の上限・同じステップを最初の1回だけ残す扱い・セッションあたりの上限は再現しないので、モックでは `true` の分がすべて記録に残る。モックが名乗る `protocolVersion` は 13。
+アナリティクスのモックは、GameRush と同じ検査をして、通ったイベントを1件ずつコンソールに出し、直近の 200 件を `GRush.mock.analyticsEvents()` で返す（`reset()` で空になる）。弾いたイベントは、GameRush と同じく理由ごとに1回だけコンソールに警告する（`reset()` でまた出る）。どこへも送らない。前面に出るまでの 30 件の溜め・本体の上限・同じステップを最初の1回だけ残す扱い・セッションあたりの上限は再現しないので、モックでは `true` の分がすべて記録に残る。モックが名乗る `protocolVersion` は 19。
 
 相手探し・受信箱・交換所のモックは、`GRush.mock.rivals` の 3 人の相手を持つ。相手はそれぞれ rating 付きの公開プレイヤー状態を持ち、届いたメッセージを同じ `kind` と `payload` で送り返す。はじめと `reset()` の後は、最初の相手からのメッセージ1通と、相手の受付中の出品を2件持つ。payload・offer・want・give の形、`operationId` での冪等、受付中の出品の上限、受諾の `outcome`、`pending` と `ack` は GameRush と同じ規則で動く。通報を承諾すると（`confirmInboxReport` / `confirmTradeReport`、既定 `true`）相手をブロックし、その相手のメッセージと出品は見えなくなる。
 
@@ -641,6 +669,18 @@ await GRush.shop.purchase("potion.heal"); // 消費なので、もう 1 件積�
 GRush.mock.config.shopLotteryDraw = "stage.extra";
 await GRush.shop.purchase("box"); // { status: "purchased", sku: "stage.extra", drawnSku: "stage.extra", fallback: false }
 await GRush.shop.purchase("box"); // 持っているので { status: "purchased", sku: "potion.heal", drawnSku: "stage.extra", fallback: true }
+```
+
+実績のモックは、`GRush.mock.config.achievements`（既定は空）に置いた実績を、Studio で定めた実績に見立てる。`key` のほかは省け、`title` は省くと `key`、`icon` は `"trophy"`、`rewardKind` は `"none"`、`hidden` は `false`。`key` の形が合わないものと、前のものと同じ `key` のものは外す。`list()` は置いた順に返し、`unlock(key)` は GameRush と同じ順で、形の合わない `key` を `invalidParams`、`signedIn: false` を `signInRequired`、置いていない `key` を `achievementNotFound` で断る。初めての解除だけ `newlyUnlocked` が `true` で、モックは解除した時刻を持つ（`reset()` で消える）。`signedIn: false` の `list()` は、どれも `unlocked` が `false`。解除していない隠し実績は `title` と `description` が `null`。トーストは出さず、呼び出しの間隔の上限は再現しない。
+
+```js
+GRush.mock.config.achievements = [
+  { key: "first_clear", title: "はじめてのクリア", description: "ステージ 1 をクリアする", icon: "flag" },
+  { key: "secret_room", title: "隠し部屋", hidden: true },
+];
+await GRush.achievements.unlock("first_clear"); // { newlyUnlocked: true, achievement: { key: "first_clear", unlocked: true, ... } }
+await GRush.achievements.unlock("first_clear"); // 解除済みなので { newlyUnlocked: false, ... }
+await GRush.achievements.list(); // secret_room は解除するまで title と description が null
 ```
 
 `GRush.mock.setPreview(active)` は、閲覧中のプレビューを始める（`true`）・終える（`false`）。`GRush.preview.isActive()` が変わり、`GRush.preview.onChange` の `handler` を呼ぶ。同じ値なら何もしない。`reset()` で `false` に戻る。GameRush はプレビューの間、スコアの送信・公開プレイヤー状態の通報・部屋への参加を断り、アナリティクスのイベントを送らないが、モックはどれも通す。

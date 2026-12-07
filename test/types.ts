@@ -1,5 +1,6 @@
 import GRush, {
   createGRush,
+  type GRushAchievement,
   type GRushJoinOptions,
   type GRushMessage,
   type GRushRoom,
@@ -122,6 +123,19 @@ async function useSdk(): Promise<void> {
   void isScheduled;
   const cancelled = await GRush.notifications.cancel("daily");
   if (!cancelled.ok && cancelled.code === "notificationNotFound") void cancelled.message;
+  GRush.mock.config.achievements = [{ key: "first_clear", title: "First clear", icon: "flag" }];
+  const unlocked = await GRush.achievements.unlock("first_clear");
+  const newlyUnlocked: boolean = unlocked.ok ? unlocked.value.newlyUnlocked : false;
+  const unlockedTitle: string | null = unlocked.ok ? unlocked.value.achievement.title : null;
+  void newlyUnlocked;
+  void unlockedTitle;
+  if (!unlocked.ok && unlocked.code === "achievementNotFound") void unlocked.message;
+  const achievements = await GRush.achievements.list();
+  const listed: GRushAchievement[] = achievements.ok ? achievements.value : [];
+  const unlockedAtMs: number | null = listed[0]?.unlockedAtMs ?? null;
+  void unlockedAtMs;
+  // @ts-expect-error unlock takes the key of the achievement.
+  await GRush.achievements.unlock();
 
   const loaded = await GRush.cloudSave.load("default", { fallback: "local" });
   if (loaded.ok && loaded.value) {

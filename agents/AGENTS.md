@@ -50,6 +50,7 @@ GameRush（https://gamerush.jp）は、ブラウザで動くゲームを縦の�
 | [creator.md](docs/creator.md) | 遊んでいるのがゲームの作者本人かで振る舞いを変えるとき |
 | [sign-in.md](docs/sign-in.md) | ゲストのプレイヤーにサインインを勧めるとき |
 | [notifications.md](docs/notifications.md) | Studio で定めた通知（決まった文面と送る時機）を、ゲームの中から予約・取り消すとき |
+| [achievements.md](docs/achievements.md) | Studio で定めた実績を、ゲームの中から解除する・実績の一覧を出すとき |
 | [shop.md](docs/shop.md) | ゲーム内アイテムを売る・購入を受け取るとき |
 | [testing.md](docs/testing.md) | GameRush の外（エディタ・手元のサーバ）で SDK の呼び出しを試すとき。モックの振る舞い |
 | [build-settings.md](docs/build-settings.md) | Unity・Godot の SDK のメニューやコマンドラインで、推奨設定のビルドを作るとき |

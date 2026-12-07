@@ -15,6 +15,8 @@ export type GRushCode =
   | "previewRequired"
   // notifications.schedule・cancel の key の通知を、GameRush の Studio で定めていない。
   | "notificationNotFound"
+  // achievements.unlock の key の実績を、GameRush の Studio で定めていないか、無効にしている。
+  | "achievementNotFound"
   | "internal";
 
 export type GRushResult<T> =
@@ -515,6 +517,77 @@ export type GRushServerTime = { serverTimeMs: number };
 export type GRushNotificationScheduleResult = { key: string; scheduled: boolean };
 
 /**
+ * 実績の絵柄の名前。GameRush が用意した絵柄から、作者が Studio で選ぶ。知らない値が増えても読めるよう、文字列のまま渡す。
+ */
+export type GRushAchievementIcon =
+  | "trophy"
+  | "medal"
+  | "star"
+  | "crown"
+  | "flag"
+  | "flame"
+  | "bolt"
+  | "gem"
+  | "shield"
+  | "target"
+  | "rocket"
+  | "heart"
+  | "puzzle"
+  | "key"
+  | "clock"
+  | "sparkles"
+  | (string & {});
+
+/**
+ * 実績を解除して得るもの。作者が Studio で選ぶ。`none`: 何も無い。`badge`: バッジの印。知らない値が増えても読めるよう、
+ * 文字列のまま渡す。
+ */
+export type GRushAchievementRewardKind = "none" | "badge" | (string & {});
+
+/** 作者が GameRush の Studio で定めた実績と、このプレイヤーが解除したか。 */
+export type GRushAchievement = {
+  /** Studio で定めた実績の名前。 */
+  key: string;
+  /**
+   * プレイヤーの表示言語で選んだタイトル。隠し実績（`hidden`）は、このプレイヤーが解除するまで `null`。解除する前に題を
+   * 見せたいゲームは、自分で文言を持つ。
+   */
+  title: string | null;
+  /** タイトルと同じ言語の説明。作者が説明を書いていないときと、解除していない隠し実績では `null`。 */
+  description: string | null;
+  icon: GRushAchievementIcon;
+  rewardKind: GRushAchievementRewardKind;
+  /** 解除するまで中身を伏せる実績か。 */
+  hidden: boolean;
+  /** このプレイヤーが解除しているか。ゲストではいつも `false`。 */
+  unlocked: boolean;
+  /** 初めて解除した時刻（UNIX 時刻のミリ秒）。解除していなければ `null`。 */
+  unlockedAtMs: number | null;
+};
+
+/** `achievements.unlock` の結果。 */
+export type GRushAchievementUnlockResult = {
+  /** この呼び出しで解除したか。解除済みの実績を送り直したときは `false`。 */
+  newlyUnlocked: boolean;
+  /** 解除した実績。隠し実績でもタイトルと説明が入る。 */
+  achievement: GRushAchievement;
+};
+
+/** モックに置く実績（`mock.config.achievements`）。`key` のほかは省ける。 */
+export type GRushMockAchievement = {
+  key: string;
+  /** 省くと `key`。 */
+  title?: string;
+  description?: string | null;
+  /** 省くと `"trophy"`。 */
+  icon?: GRushAchievementIcon;
+  /** 省くと `"none"`。 */
+  rewardKind?: GRushAchievementRewardKind;
+  /** 省くと `false`。 */
+  hidden?: boolean;
+};
+
+/**
  * 分析イベントの custom field。3つまで。キーは英数字と `_` で 32 文字まで。値は1行のテキストで
  * 40 文字（コードポイント）まで。改行と制御文字は空白に直してから数え、直した結果が空の値は拒まれる。
  */
@@ -707,6 +780,12 @@ export type GRushMockConfig = {
    * 返さない（モックは付与を積んで `redirecting` を返し、`onPending` を呼ぶ）。既定 `"purchased"`。
    */
   shopPurchaseStatus: "purchased" | "pending" | "cancelled" | "redirecting";
+  /**
+   * Studio で定めた実績に見立てる並び。`achievements.list` はこの順に返し、`achievements.unlock` はここにある `key` だけを
+   * 受ける。`key` の形が合わないものと、前のものと同じ `key` のものは外す。解除の記録はモックが持ち、`reset()` で消える。
+   * 既定は空。
+   */
+  achievements: GRushMockAchievement[];
 };
 
 export interface GRushMockPeer {
@@ -845,6 +924,25 @@ export interface GRushSdk {
      * このプレイヤーには届かない。失敗の `code` は `schedule` と同じ。
      */
     cancel(key: string): Promise<GRushResult<GRushNotificationScheduleResult>>;
+  };
+  achievements: {
+    /**
+     * GameRush の Studio で定めた実績（`key` はその名前。英小文字・数字・`_`・`-` の 32 文字まで）を、このプレイヤーに
+     * ついて解除する。何をしたら解除かはゲームが決め、GameRush は解除を記録する。初めて解除したとき（`newlyUnlocked` が
+     * `true`）は、GameRush が解除のトーストを出す。トーストに出るのは Studio で定めたタイトルと絵柄で、ゲームからは
+     * 渡せない。解除済みの実績をもう一度送っても失敗にならず、`newlyUnlocked` が `false` で、初めて解除した時刻が返る。
+     * ゲストは `signInRequired`、Studio で定めていないか無効にした `key` は `achievementNotFound`、形の合わない `key` は
+     * `invalidParams`、2 秒に 1 回より多く呼ぶと（続けて 5 回までは通る）`rateLimited`、閲覧中のプレビューの間と
+     * GameRush が解除を記録できないときは `unavailable`、`protocolVersion` 19 未満の GameRush と GameRush の外では
+     * `unsupported`。
+     */
+    unlock(key: string): Promise<GRushResult<GRushAchievementUnlockResult>>;
+    /**
+     * Studio で定めた有効な実績を、Studio の並びの順で返す。それぞれ、このプレイヤーが解除したか（`unlocked`）と、初めて
+     * 解除した時刻（`unlockedAtMs`）を持つ。ゲストにも返り、どれも `unlocked` が `false`。5 秒に 1 回より多く呼ぶと
+     * （続けて 2 回までは通る）`rateLimited`、`protocolVersion` 19 未満の GameRush と GameRush の外では `unsupported`。
+     */
+    list(): Promise<GRushResult<GRushAchievement[]>>;
   };
   leaderboards: {
     list(): Promise<GRushResult<GRushLeaderboardDefinition[]>>;

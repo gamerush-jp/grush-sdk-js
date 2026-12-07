@@ -9,6 +9,7 @@ export const CODES = Object.freeze({
   conflict: "conflict",
   previewRequired: "previewRequired",
   notificationNotFound: "notificationNotFound",
+  achievementNotFound: "achievementNotFound",
   internal: "internal",
 });
 

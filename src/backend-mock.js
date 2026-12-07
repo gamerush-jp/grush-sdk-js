@@ -1,5 +1,6 @@
 import { sanitizeAnalyticsEvent } from "./analytics-rules.js";
 import { gameJsonError } from "./game-json.js";
+import { createMockAchievements } from "./mock-achievements.js";
 import { createMockLeaderboards } from "./mock-leaderboards.js";
 import { MANIFEST_PATH, parseLeaderboardManifest } from "./mock-manifest.js";
 import { createMockNet } from "./mock-net.js";
@@ -12,8 +13,8 @@ const MANIFEST_TIMEOUT_MS = 3000;
 export const MOCK_ANALYTICS_MAX_EVENTS = 200;
 // The newest protocol the mock implements (playerState.onPreview needs 10, shop needs 12, invites need 13,
 // lotteries in the shop need 15, the sign-in prompt and the server time need 16, notifications need 17, the profile
-// of a player from the room needs 18).
-const MOCK_PROTOCOL_VERSION = 18;
+// of a player from the room needs 18, achievements need 19).
+const MOCK_PROTOCOL_VERSION = 19;
 // The most friends one invite sheet lets the player pick, as in GameRush.
 const INVITE_MAX_RECIPIENTS = 30;
 // The same rules GameRush applies to the mode and the room code of an invite.
@@ -134,6 +135,7 @@ export function defaultMockConfig() {
     shopPurchaseStatus: "purchased",
     shopLotteryDraw: null,
     notifications: [],
+    achievements: [],
   };
 }
 
@@ -348,6 +350,7 @@ export function createMockBackend(config) {
 
   const net = createMockNet(config, localPeerWire);
   const shop = createMockShop({ config });
+  const achievements = createMockAchievements({ config });
   const leaderboards = createMockLeaderboards(() => {
     const { index: _index, ...identity } = localPeerWire(-1);
     return { ...identity, isGuest: !config.signedIn };
@@ -663,6 +666,8 @@ export function createMockBackend(config) {
     "app.getServerTime": () => ok({ serverTimeMs: Date.now() }),
     "notifications.schedule": (p) => notificationSchedule(p.key, true),
     "notifications.cancel": (p) => notificationSchedule(p.key, false),
+    "achievements.unlock": achievements.handlers.unlock,
+    "achievements.list": achievements.handlers.list,
     "leaderboard.list": () => ok(leaderboards.list()),
     "leaderboard.submit": (p) =>
       fromBoard(leaderboards.submit(p.key, p.value, p.metadata, p.operationId), (o) => o.result),
@@ -770,6 +775,7 @@ export function createMockBackend(config) {
       cloudSaves.clear();
       localSaves.clear();
       notificationStates.clear();
+      achievements.reset();
       analyticsEvents = [];
       analyticsWarned.clear();
       myState = null;

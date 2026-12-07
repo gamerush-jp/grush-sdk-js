@@ -1,4 +1,4 @@
-/*! GameRush SDK for JavaScript v0.29.0
+/*! GameRush SDK for JavaScript v0.30.0
  * Docs: https://gamerush.jp/sdk
  * Source: https://github.com/gamerush-jp/grush-sdk-js
  * Issues: https://github.com/gamerush-jp/grush-sdk-js/issues
@@ -187,6 +187,131 @@
     if (typeof value !== "string" || value.length === 0) return null;
     if (value.length > OPERATION_ID_MAX_LENGTH) return null;
     return HAS_LONE_SURROGATE.test(value) ? "Operation ID must not contain lone surrogates." : null;
+  }
+
+  // src/result.js
+  var CODES = Object.freeze({
+    unsupported: "unsupported",
+    unavailable: "unavailable",
+    timeout: "timeout",
+    rateLimited: "rateLimited",
+    signInRequired: "signInRequired",
+    consentDeclined: "consentDeclined",
+    invalidParams: "invalidParams",
+    conflict: "conflict",
+    previewRequired: "previewRequired",
+    notificationNotFound: "notificationNotFound",
+    achievementNotFound: "achievementNotFound",
+    internal: "internal"
+  });
+  var PASS_THROUGH_CODES = new Set(Object.values(CODES));
+  function ok(value) {
+    return { ok: true, value, code: "", message: "" };
+  }
+  function failure(code, message) {
+    return { ok: false, value: null, code, message };
+  }
+  function unsupported() {
+    return failure(CODES.unsupported, "GameRush GameAPI is not available here.");
+  }
+  function failureFromError(error) {
+    const rawCode = error && typeof error.code === "string" ? error.code : "";
+    const code = rawCode === "unsupportedMethod" ? CODES.unsupported : PASS_THROUGH_CODES.has(rawCode) ? rawCode : CODES.internal;
+    const result = failure(code, messageOf(error, "GameRush API call failed."));
+    if (error && typeof error.retryAfterMs === "number") result.retryAfterMs = error.retryAfterMs;
+    return result;
+  }
+  var CLOUD_SAVE_STATUS_CODES = /* @__PURE__ */ new Map([
+    [0, CODES.unavailable],
+    [400, CODES.invalidParams],
+    [401, CODES.signInRequired],
+    [409, CODES.conflict],
+    [413, CODES.invalidParams],
+    [429, CODES.rateLimited]
+  ]);
+  function failureFromCloudSaveError(error) {
+    const status = error && typeof error.status === "number" ? error.status : null;
+    const message = messageOf(error, "Cloud save failed.");
+    if (status === null) {
+      if (/timed out/i.test(message)) return failure(CODES.timeout, message);
+      if (/only available inside GameRush|frame was destroyed/i.test(message)) {
+        return failure(CODES.unavailable, message);
+      }
+      return failure(CODES.invalidParams, message);
+    }
+    if (status === 409 && /owner mismatch/i.test(message)) return failure(CODES.internal, message);
+    return failure(CLOUD_SAVE_STATUS_CODES.get(status) ?? CODES.internal, message);
+  }
+  function messageOf(error, fallback) {
+    return error && typeof error.message === "string" && error.message ? error.message : fallback;
+  }
+
+  // src/mock-achievements.js
+  var KEY = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+  var DEFAULT_ICON = "trophy";
+  var DEFAULT_REWARD_KIND = "none";
+  var textOr = (value, fallback) => typeof value === "string" && value ? value : fallback;
+  function definitionsOf(config) {
+    const list = Array.isArray(config.achievements) ? config.achievements : [];
+    const seen = /* @__PURE__ */ new Set();
+    const definitions = [];
+    for (const entry of list) {
+      if (!entry || typeof entry !== "object") continue;
+      if (typeof entry.key !== "string" || !KEY.test(entry.key) || seen.has(entry.key)) continue;
+      seen.add(entry.key);
+      definitions.push({
+        key: entry.key,
+        // GameRush always has a title. The key stands in for one the mock was not given.
+        title: textOr(entry.title, entry.key),
+        description: textOr(entry.description, null),
+        icon: textOr(entry.icon, DEFAULT_ICON),
+        rewardKind: textOr(entry.rewardKind, DEFAULT_REWARD_KIND),
+        hidden: entry.hidden === true
+      });
+    }
+    return definitions;
+  }
+  function createMockAchievements({ config, now = () => Date.now() }) {
+    const unlockedAt = /* @__PURE__ */ new Map();
+    function wire(definition) {
+      const at = config.signedIn ? unlockedAt.get(definition.key) ?? null : null;
+      const concealed = definition.hidden && at === null;
+      return {
+        key: definition.key,
+        title: concealed ? null : definition.title,
+        description: concealed ? null : definition.description,
+        icon: definition.icon,
+        rewardKind: definition.rewardKind,
+        hidden: definition.hidden,
+        unlocked: at !== null,
+        unlockedAtMs: at
+      };
+    }
+    function unlock({ key }) {
+      if (typeof key !== "string" || !KEY.test(key)) {
+        return failure(
+          CODES.invalidParams,
+          "key must be an achievement key defined in the GameRush Studio."
+        );
+      }
+      if (!config.signedIn) {
+        return failure(CODES.signInRequired, "Sign-in is required to unlock achievements.");
+      }
+      const definition = definitionsOf(config).find((entry) => entry.key === key);
+      if (!definition) {
+        return failure(CODES.achievementNotFound, `No achievement is defined for key "${key}".`);
+      }
+      const newlyUnlocked = !unlockedAt.has(key);
+      if (newlyUnlocked) unlockedAt.set(key, now());
+      return ok({ newlyUnlocked, achievement: wire(definition) });
+    }
+    const list = () => ok({ achievements: definitionsOf(config).map(wire) });
+    return {
+      handlers: { unlock, list },
+      reset() {
+        unlockedAt.clear();
+      }
+    };
   }
 
   // src/mock-manifest.js
@@ -538,62 +663,6 @@
     } catch {
       return void 0;
     }
-  }
-
-  // src/result.js
-  var CODES = Object.freeze({
-    unsupported: "unsupported",
-    unavailable: "unavailable",
-    timeout: "timeout",
-    rateLimited: "rateLimited",
-    signInRequired: "signInRequired",
-    consentDeclined: "consentDeclined",
-    invalidParams: "invalidParams",
-    conflict: "conflict",
-    previewRequired: "previewRequired",
-    notificationNotFound: "notificationNotFound",
-    internal: "internal"
-  });
-  var PASS_THROUGH_CODES = new Set(Object.values(CODES));
-  function ok(value) {
-    return { ok: true, value, code: "", message: "" };
-  }
-  function failure(code, message) {
-    return { ok: false, value: null, code, message };
-  }
-  function unsupported() {
-    return failure(CODES.unsupported, "GameRush GameAPI is not available here.");
-  }
-  function failureFromError(error) {
-    const rawCode = error && typeof error.code === "string" ? error.code : "";
-    const code = rawCode === "unsupportedMethod" ? CODES.unsupported : PASS_THROUGH_CODES.has(rawCode) ? rawCode : CODES.internal;
-    const result = failure(code, messageOf(error, "GameRush API call failed."));
-    if (error && typeof error.retryAfterMs === "number") result.retryAfterMs = error.retryAfterMs;
-    return result;
-  }
-  var CLOUD_SAVE_STATUS_CODES = /* @__PURE__ */ new Map([
-    [0, CODES.unavailable],
-    [400, CODES.invalidParams],
-    [401, CODES.signInRequired],
-    [409, CODES.conflict],
-    [413, CODES.invalidParams],
-    [429, CODES.rateLimited]
-  ]);
-  function failureFromCloudSaveError(error) {
-    const status = error && typeof error.status === "number" ? error.status : null;
-    const message = messageOf(error, "Cloud save failed.");
-    if (status === null) {
-      if (/timed out/i.test(message)) return failure(CODES.timeout, message);
-      if (/only available inside GameRush|frame was destroyed/i.test(message)) {
-        return failure(CODES.unavailable, message);
-      }
-      return failure(CODES.invalidParams, message);
-    }
-    if (status === 409 && /owner mismatch/i.test(message)) return failure(CODES.internal, message);
-    return failure(CLOUD_SAVE_STATUS_CODES.get(status) ?? CODES.internal, message);
-  }
-  function messageOf(error, fallback) {
-    return error && typeof error.message === "string" && error.message ? error.message : fallback;
   }
 
   // src/mock-net.js
@@ -1083,7 +1152,7 @@
 
   // src/mock-social.js
   var TOKEN = /^[A-Za-z0-9_.:-]{1,32}$/;
-  var KEY = /^[A-Za-z0-9._:-]{1,32}$/;
+  var KEY2 = /^[A-Za-z0-9._:-]{1,32}$/;
   var OPERATION_ID = /^[A-Za-z0-9._:-]{1,64}$/;
   var UUID2 = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   var MAX_DEPTH = 4;
@@ -1204,7 +1273,7 @@
       if (typeof to !== "string" || !to) return invalid2("Invalid recipient.");
       if (to === selfId()) return invalid2("Cannot send a message to yourself.");
       if (!isKnownPlayer(to)) return invalid2("No player with that id.");
-      if (typeof kind !== "string" || !KEY.test(kind)) return invalid2("Invalid kind.");
+      if (typeof kind !== "string" || !KEY2.test(kind)) return invalid2("Invalid kind.");
       const error = payloadError(payload, INBOX_MAX_BYTES, "Inbox payload");
       if (error) return invalid2(error);
       deliver(to, kind, payload);
@@ -1292,7 +1361,7 @@
       if (wantError) return wantError;
       for (const name of ["offerKey", "wantKey"]) {
         const value = p[name];
-        if (value !== void 0 && value !== null && (typeof value !== "string" || !KEY.test(value))) {
+        if (value !== void 0 && value !== null && (typeof value !== "string" || !KEY2.test(value))) {
           return `Invalid ${name}.`;
         }
       }
@@ -1437,7 +1506,7 @@
     const controls = {
       receiveInbox(from, kind, payload) {
         if (typeof from !== "string" || !from || from === selfId()) return false;
-        if (typeof kind !== "string" || !KEY.test(kind)) return false;
+        if (typeof kind !== "string" || !KEY2.test(kind)) return false;
         if (payloadError(payload, INBOX_MAX_BYTES, "Inbox payload")) return false;
         if (blocked.has(from)) return false;
         deliver(from, kind, payload);
@@ -1488,7 +1557,7 @@
   // src/backend-mock.js
   var MANIFEST_TIMEOUT_MS = 3e3;
   var MOCK_ANALYTICS_MAX_EVENTS = 200;
-  var MOCK_PROTOCOL_VERSION = 18;
+  var MOCK_PROTOCOL_VERSION = 19;
   var INVITE_MAX_RECIPIENTS = 30;
   var INVITE_MODE_PATTERN = /^[A-Za-z0-9._:-]{1,32}$/;
   var INVITE_ROOM_CODE_PATTERN = /^[A-Za-z0-9]{4,12}$/;
@@ -1586,7 +1655,8 @@
       shopProducts: [],
       shopPurchaseStatus: "purchased",
       shopLotteryDraw: null,
-      notifications: []
+      notifications: [],
+      achievements: []
     };
   }
   var memoryStore = null;
@@ -1763,6 +1833,7 @@
     }
     const net = createMockNet(config, localPeerWire);
     const shop = createMockShop({ config });
+    const achievements = createMockAchievements({ config });
     const leaderboards = createMockLeaderboards(() => {
       const { index: _index, ...identity } = localPeerWire(-1);
       return { ...identity, isGuest: !config.signedIn };
@@ -2028,6 +2099,8 @@
       "app.getServerTime": () => ok({ serverTimeMs: Date.now() }),
       "notifications.schedule": (p) => notificationSchedule(p.key, true),
       "notifications.cancel": (p) => notificationSchedule(p.key, false),
+      "achievements.unlock": achievements.handlers.unlock,
+      "achievements.list": achievements.handlers.list,
       "leaderboard.list": () => ok(leaderboards.list()),
       "leaderboard.submit": (p) => fromBoard(leaderboards.submit(p.key, p.value, p.metadata, p.operationId), (o) => o.result),
       "leaderboard.top": (p) => fromBoard(leaderboards.page(p.key, p, false), (o) => o.page),
@@ -2125,6 +2198,7 @@
         cloudSaves.clear();
         localSaves.clear();
         notificationStates.clear();
+        achievements.reset();
         analyticsEvents = [];
         analyticsWarned.clear();
         myState = null;
@@ -2205,6 +2279,8 @@
     "app.getServerTime": (apis) => apis.Time?.getServerTime?.(),
     "notifications.schedule": (apis, p) => apis.Notifications?.schedule?.(p.key),
     "notifications.cancel": (apis, p) => apis.Notifications?.cancel?.(p.key),
+    "achievements.unlock": (apis, p) => apis.Achievements?.unlock?.(p.key),
+    "achievements.list": (apis) => apis.Achievements?.list?.(),
     "leaderboard.list": (apis) => apis.Leaderboards?.list(),
     "leaderboard.submit": (apis, p) => apis.Leaderboards?.submit(p.key, p.value, p.metadata, p.operationId),
     "leaderboard.top": (apis, p) => apis.Leaderboards?.top(p.key, p),
@@ -2260,6 +2336,7 @@
       Player: runtimeApi("Player"),
       Time: runtimeApi("Time"),
       Notifications: runtimeApi("Notifications"),
+      Achievements: runtimeApi("Achievements"),
       Leaderboards: runtimeApi("Leaderboards"),
       PlayerState: runtimeApi("PlayerState"),
       Net: runtimeApi("Net"),
@@ -2550,6 +2627,27 @@
     if (!raw || typeof raw !== "object") return null;
     return typeof raw.key === "string" && typeof raw.scheduled === "boolean" ? { key: raw.key, scheduled: raw.scheduled } : null;
   }
+  function achievementOf(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    if (typeof raw.key !== "string" || typeof raw.icon !== "string") return null;
+    if (typeof raw.unlocked !== "boolean") return null;
+    const at = raw.unlockedAtMs;
+    return {
+      key: raw.key,
+      title: typeof raw.title === "string" ? raw.title : null,
+      description: typeof raw.description === "string" ? raw.description : null,
+      icon: raw.icon,
+      rewardKind: typeof raw.rewardKind === "string" ? raw.rewardKind : "none",
+      hidden: raw.hidden === true,
+      unlocked: raw.unlocked,
+      unlockedAtMs: typeof at === "number" && Number.isFinite(at) ? at : null
+    };
+  }
+  function achievementUnlockOf(raw) {
+    if (!raw || typeof raw !== "object" || typeof raw.newlyUnlocked !== "boolean") return null;
+    const achievement = achievementOf(raw.achievement);
+    return achievement ? { newlyUnlocked: raw.newlyUnlocked, achievement } : null;
+  }
   function serverTimeOf(raw) {
     if (!raw || typeof raw !== "object") return null;
     const value = raw.serverTimeMs;
@@ -2803,7 +2901,7 @@
   }
 
   // src/sdk.js
-  var VERSION = "0.29.0";
+  var VERSION = "0.30.0";
   var REQUIRED_PROTOCOL_VERSION = 1;
   var PLAYER_STATE_PROTOCOL_VERSION = 2;
   var SHARE_PROTOCOL_VERSION = 3;
@@ -2824,6 +2922,7 @@
   var SERVER_TIME_PROTOCOL_VERSION = 16;
   var NOTIFICATIONS_PROTOCOL_VERSION = 17;
   var PEER_PROFILE_PROTOCOL_VERSION = 18;
+  var ACHIEVEMENTS_PROTOCOL_VERSION = 19;
   var SHOP_SKU_PATTERN = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
   var SHOP_ACK_MAX_IDS = 100;
   var UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -3089,6 +3188,20 @@
       owned: () => mapped("shop.owned", void 0, listIn("grants", ownedShopGrantOf), SHOP_PROTOCOL_VERSION),
       onPending: (handler) => shopRelay.subscribe(handler)
     };
+    const achievements = {
+      unlock: (key) => mapped(
+        "achievements.unlock",
+        { key },
+        required(achievementUnlockOf),
+        ACHIEVEMENTS_PROTOCOL_VERSION
+      ),
+      list: () => mapped(
+        "achievements.list",
+        void 0,
+        listIn("achievements", achievementOf),
+        ACHIEVEMENTS_PROTOCOL_VERSION
+      )
+    };
     function withFallback(params, extra) {
       if (extra?.fallback !== void 0 && backend().protocolVersion() >= CLOUD_SAVE_LOCAL_PROTOCOL_VERSION) {
         params.fallback = extra.fallback;
@@ -3272,6 +3385,7 @@
       player,
       time,
       notifications,
+      achievements,
       leaderboards,
       playerState,
       inbox,
