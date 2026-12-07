@@ -3,7 +3,6 @@ import { CODES, failure, ok } from "./result.js";
 // The same rule GameRush applies to the key of an achievement the author defines in the Studio.
 const KEY = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 const DEFAULT_ICON = "trophy";
-const DEFAULT_REWARD_KIND = "none";
 
 const textOr = (value, fallback) => (typeof value === "string" && value ? value : fallback);
 
@@ -24,7 +23,6 @@ function definitionsOf(config) {
       title: textOr(entry.title, entry.key),
       description: textOr(entry.description, null),
       icon: textOr(entry.icon, DEFAULT_ICON),
-      rewardKind: textOr(entry.rewardKind, DEFAULT_REWARD_KIND),
       hidden: entry.hidden === true,
     });
   }
@@ -46,7 +44,6 @@ export function createMockAchievements({ config, now = () => Date.now() }) {
       title: concealed ? null : definition.title,
       description: concealed ? null : definition.description,
       icon: definition.icon,
-      rewardKind: definition.rewardKind,
       hidden: definition.hidden,
       unlocked: at !== null,
       unlockedAtMs: at,

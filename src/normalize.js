@@ -260,8 +260,9 @@ export function notificationScheduleOf(raw) {
 
 // Read the way GameRush hands an achievement over: the key, the icon and whether it is unlocked must be there.
 // The title and the description are null for a hidden achievement the player has not unlocked, and the
-// description also when the author wrote none. An icon or a reward kind this SDK does not know yet is passed
-// through as is, so a newer GameRush still reads.
+// description also when the author wrote none. An icon this SDK does not know yet is passed through as is, so a
+// newer GameRush still reads. Only the fields below are handed to the game; anything else GameRush sends is
+// left out.
 export function achievementOf(raw) {
   if (!raw || typeof raw !== "object") return null;
   if (typeof raw.key !== "string" || typeof raw.icon !== "string") return null;
@@ -272,7 +273,6 @@ export function achievementOf(raw) {
     title: typeof raw.title === "string" ? raw.title : null,
     description: typeof raw.description === "string" ? raw.description : null,
     icon: raw.icon,
-    rewardKind: typeof raw.rewardKind === "string" ? raw.rewardKind : "none",
     hidden: raw.hidden === true,
     unlocked: raw.unlocked,
     unlockedAtMs: typeof at === "number" && Number.isFinite(at) ? at : null,

@@ -538,12 +538,6 @@ export type GRushAchievementIcon =
   | "sparkles"
   | (string & {});
 
-/**
- * 実績を解除して得るもの。作者が Studio で選ぶ。`none`: 何も無い。`badge`: バッジの印。知らない値が増えても読めるよう、
- * 文字列のまま渡す。
- */
-export type GRushAchievementRewardKind = "none" | "badge" | (string & {});
-
 /** 作者が GameRush の Studio で定めた実績と、このプレイヤーが解除したか。 */
 export type GRushAchievement = {
   /** Studio で定めた実績の名前。 */
@@ -556,7 +550,6 @@ export type GRushAchievement = {
   /** タイトルと同じ言語の説明。作者が説明を書いていないときと、解除していない隠し実績では `null`。 */
   description: string | null;
   icon: GRushAchievementIcon;
-  rewardKind: GRushAchievementRewardKind;
   /** 解除するまで中身を伏せる実績か。 */
   hidden: boolean;
   /** このプレイヤーが解除しているか。ゲストではいつも `false`。 */
@@ -567,7 +560,10 @@ export type GRushAchievement = {
 
 /** `achievements.unlock` の結果。 */
 export type GRushAchievementUnlockResult = {
-  /** この呼び出しで解除したか。解除済みの実績を送り直したときは `false`。 */
+  /**
+   * この呼び出しで初めて解除したか。解除済みの実績では `false`。GameRush の解除のトーストは出ない面と見えない面が
+   * あるので、解除の演出はこの値を見てゲームの中で出す。
+   */
   newlyUnlocked: boolean;
   /** 解除した実績。隠し実績でもタイトルと説明が入る。 */
   achievement: GRushAchievement;
@@ -581,8 +577,6 @@ export type GRushMockAchievement = {
   description?: string | null;
   /** 省くと `"trophy"`。 */
   icon?: GRushAchievementIcon;
-  /** 省くと `"none"`。 */
-  rewardKind?: GRushAchievementRewardKind;
   /** 省くと `false`。 */
   hidden?: boolean;
 };
@@ -928,19 +922,31 @@ export interface GRushSdk {
   achievements: {
     /**
      * GameRush の Studio で定めた実績（`key` はその名前。英小文字・数字・`_`・`-` の 32 文字まで）を、このプレイヤーに
-     * ついて解除する。何をしたら解除かはゲームが決め、GameRush は解除を記録する。初めて解除したとき（`newlyUnlocked` が
-     * `true`）は、GameRush が解除のトーストを出す。トーストに出るのは Studio で定めたタイトルと絵柄で、ゲームからは
-     * 渡せない。解除済みの実績をもう一度送っても失敗にならず、`newlyUnlocked` が `false` で、初めて解除した時刻が返る。
+     * ついて解除する。何をしたら解除かはゲームが決め、GameRush は解除を記録する。
+     *
+     * 解除を受けるのは、プレイヤーがこのゲームをプレイしている間だけ。フィードでカードを眺めている間（閲覧中の
+     * プレビューの間と、プレイしてから閲覧へ戻った後を含む）は、解除済みの実績でも `unavailable`。起動した直後には
+     * 呼ばず、プレイ中に条件を満たしたときに呼ぶ。
+     *
+     * 同じ実績は何度解除しても失敗にならない。初めて解除した呼び出しだけ `newlyUnlocked` が `true` で、解除済みの実績
+     * では `false` と初めて解除した時刻が返る。解除は 2 秒に 1 回より多く呼ぶと（続けて 5 回までは通る）`rateLimited`
+     * なので、解除済みかどうかをまとめて知りたいときは `list()` で読み、解除していない実績だけを、条件を満たした
+     * ときに送る。
+     *
+     * 初めて解除したとき、GameRush は解除のトースト（Studio で定めたタイトルと絵柄。ゲームからは渡せない）を出す。
+     * 埋め込みでは出ず、GameRush のアプリの一部では見えないことがある。解除の演出は GameRush のトーストだけに頼らず、
+     * `newlyUnlocked` を見てゲームの中で出す。
+     *
      * ゲストは `signInRequired`、Studio で定めていないか無効にした `key` は `achievementNotFound`、形の合わない `key` は
-     * `invalidParams`、2 秒に 1 回より多く呼ぶと（続けて 5 回までは通る）`rateLimited`、閲覧中のプレビューの間と
-     * GameRush が解除を記録できないときは `unavailable`、`protocolVersion` 19 未満の GameRush と GameRush の外では
-     * `unsupported`。
+     * `invalidParams`、GameRush が解除を記録できないときは `unavailable`、`protocolVersion` 19 未満の GameRush と
+     * GameRush の外では `unsupported`。
      */
     unlock(key: string): Promise<GRushResult<GRushAchievementUnlockResult>>;
     /**
      * Studio で定めた有効な実績を、Studio の並びの順で返す。それぞれ、このプレイヤーが解除したか（`unlocked`）と、初めて
-     * 解除した時刻（`unlockedAtMs`）を持つ。ゲストにも返り、どれも `unlocked` が `false`。5 秒に 1 回より多く呼ぶと
-     * （続けて 2 回までは通る）`rateLimited`、`protocolVersion` 19 未満の GameRush と GameRush の外では `unsupported`。
+     * 解除した時刻（`unlockedAtMs`）を持つ。ゲストにも返り、どれも `unlocked` が `false`。フィードでカードを眺めて
+     * いる間も読める。5 秒に 1 回より多く呼ぶと（続けて 2 回までは通る）`rateLimited`、`protocolVersion` 19 未満の
+     * GameRush と GameRush の外では `unsupported`。
      */
     list(): Promise<GRushResult<GRushAchievement[]>>;
   };

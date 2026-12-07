@@ -9,18 +9,23 @@ function rejection(code, message) {
   return Promise.reject(Object.assign(new Error(message), { code }));
 }
 
+// The achievement the SDK hands to the game.
 function achievement(overrides = {}) {
   return {
     key: "first_clear",
     title: "First clear",
     description: "Clear stage 1.",
     icon: "flag",
-    rewardKind: "badge",
     hidden: false,
     unlocked: true,
     unlockedAtMs: 1767225600000,
     ...overrides,
   };
+}
+
+// The achievement as the runtime answers it. It carries fields the SDK does not hand to the game.
+function sent(overrides = {}) {
+  return { ...achievement(overrides), rewardKind: "badge" };
 }
 
 function installRuntime(protocolVersion, answer) {
@@ -58,8 +63,9 @@ afterEach(() => {
 
 test("achievements.unlock passes the key to the runtime and returns the unlock", async () => {
   const calls = installRuntime(19, (_name, key) =>
-    Promise.resolve({ newlyUnlocked: true, achievement: achievement({ key }), extra: 1 }),
+    Promise.resolve({ newlyUnlocked: true, achievement: sent({ key }), extra: 1 }),
   );
+  // deepEqual also pins that only the documented fields of the achievement reach the game.
   assert.deepEqual(await sdk.achievements.unlock("first_clear"), {
     ok: true,
     value: { newlyUnlocked: true, achievement: achievement() },
@@ -73,9 +79,9 @@ test("achievements.list returns the achievements as an array", async () => {
   const calls = installRuntime(19, () =>
     Promise.resolve({
       achievements: [
-        achievement(),
-        // A hidden achievement the player has not unlocked comes without its texts, and an icon or a reward
-        // kind this SDK does not know is passed through.
+        sent(),
+        // A hidden achievement the player has not unlocked comes without its texts, and an icon this SDK does
+        // not know is passed through.
         {
           key: "secret",
           title: null,
@@ -96,7 +102,6 @@ test("achievements.list returns the achievements as an array", async () => {
       title: null,
       description: null,
       icon: "comet",
-      rewardKind: "title",
       hidden: true,
       unlocked: false,
       unlockedAtMs: null,
@@ -113,7 +118,7 @@ test("achievements keep the runtime's refusals and answer internal to an unreada
   installRuntime(19, () => rejection("unavailable", "Preview."));
   assert.equal((await sdk.achievements.unlock("first_clear")).code, "unavailable");
 
-  installRuntime(19, () => Promise.resolve({ achievement: achievement() }));
+  installRuntime(19, () => Promise.resolve({ achievement: sent() }));
   assert.equal((await sdk.achievements.unlock("first_clear")).code, "internal");
   installRuntime(19, () => Promise.resolve({ newlyUnlocked: true, achievement: { key: "a" } }));
   assert.equal((await sdk.achievements.unlock("first_clear")).code, "internal");
@@ -140,7 +145,7 @@ test("the mock lists mock.config.achievements and unlocks only their keys", asyn
 
   sdk.mock.config.achievements = [
     { key: "first_clear", title: "First clear", description: "Clear stage 1.", icon: "flag" },
-    { key: "secret", title: "Secret room", rewardKind: "badge", hidden: true },
+    { key: "secret", title: "Secret room", hidden: true },
     { key: "Bad Key", title: "Dropped" },
     { key: "first_clear", title: "Dropped too" },
     "not-an-object",
@@ -152,7 +157,6 @@ test("the mock lists mock.config.achievements and unlocks only their keys", asyn
       title: "First clear",
       description: "Clear stage 1.",
       icon: "flag",
-      rewardKind: "none",
       hidden: false,
       unlocked: false,
       unlockedAtMs: null,
@@ -162,7 +166,6 @@ test("the mock lists mock.config.achievements and unlocks only their keys", asyn
       title: null,
       description: null,
       icon: "trophy",
-      rewardKind: "badge",
       hidden: true,
       unlocked: false,
       unlockedAtMs: null,

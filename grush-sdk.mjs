@@ -248,7 +248,6 @@ function messageOf(error, fallback) {
 // src/mock-achievements.js
 var KEY = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 var DEFAULT_ICON = "trophy";
-var DEFAULT_REWARD_KIND = "none";
 var textOr = (value, fallback) => typeof value === "string" && value ? value : fallback;
 function definitionsOf(config) {
   const list = Array.isArray(config.achievements) ? config.achievements : [];
@@ -264,7 +263,6 @@ function definitionsOf(config) {
       title: textOr(entry.title, entry.key),
       description: textOr(entry.description, null),
       icon: textOr(entry.icon, DEFAULT_ICON),
-      rewardKind: textOr(entry.rewardKind, DEFAULT_REWARD_KIND),
       hidden: entry.hidden === true
     });
   }
@@ -280,7 +278,6 @@ function createMockAchievements({ config, now = () => Date.now() }) {
       title: concealed ? null : definition.title,
       description: concealed ? null : definition.description,
       icon: definition.icon,
-      rewardKind: definition.rewardKind,
       hidden: definition.hidden,
       unlocked: at !== null,
       unlockedAtMs: at
@@ -2636,7 +2633,6 @@ function achievementOf(raw) {
     title: typeof raw.title === "string" ? raw.title : null,
     description: typeof raw.description === "string" ? raw.description : null,
     icon: raw.icon,
-    rewardKind: typeof raw.rewardKind === "string" ? raw.rewardKind : "none",
     hidden: raw.hidden === true,
     unlocked: raw.unlocked,
     unlockedAtMs: typeof at === "number" && Number.isFinite(at) ? at : null

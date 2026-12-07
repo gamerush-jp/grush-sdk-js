@@ -134,6 +134,8 @@ async function useSdk(): Promise<void> {
   const listed: GRushAchievement[] = achievements.ok ? achievements.value : [];
   const unlockedAtMs: number | null = listed[0]?.unlockedAtMs ?? null;
   void unlockedAtMs;
+  // @ts-expect-error an achievement carries only the fields the SDK documents.
+  void listed[0]?.rewardKind;
   // @ts-expect-error unlock takes the key of the achievement.
   await GRush.achievements.unlock();
 
