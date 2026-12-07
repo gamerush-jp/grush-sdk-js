@@ -774,3 +774,249 @@ test("the mock stacks an owned item a stack lottery draws, and owned counts it",
   sdk.mock.reset();
   assert.equal(sdk.mock.config.shopLotteryDraw, null);
 });
+
+function installMulti(protocolVersion, result) {
+  const installed = installRuntime(protocolVersion, {
+    ...RESULTS,
+    products: {
+      enabled: true,
+      products: [
+        {
+          sku: "box",
+          name: "Box",
+          priceJpy: 120,
+          type: "lottery",
+          odds: ODDS,
+          duplicatePolicy: "stack",
+          multi: { count: 10, priceJpy: 1000, extra: 1 },
+        },
+        {
+          sku: "box.single",
+          name: "Single",
+          priceJpy: 120,
+          type: "lottery",
+          odds: ODDS,
+          duplicatePolicy: "stack",
+          multi: { count: 1, priceJpy: 120 },
+        },
+      ],
+    },
+  });
+  installed.shop.purchaseMulti = (...args) => {
+    installed.calls.push(["purchaseMulti", ...args]);
+    return result instanceof Error ? Promise.reject(result) : Promise.resolve(result);
+  };
+  return installed;
+}
+
+test("shop reads a lottery's multi-draw and leaves out one it cannot read", async () => {
+  installMulti(20, { status: "cancelled" });
+  const { products } = (await createGRush().shop.products()).value;
+  assert.deepEqual(products[0].multi, { count: 10, priceJpy: 1000 });
+  assert.equal(products[1].sku, "box.single");
+  assert.equal("multi" in products[1], false);
+});
+
+test("purchaseMulti calls GRushShop from protocol 20 and reads the draws in order", async () => {
+  const draws = [
+    { sku: "sword", drawnSku: "sword", fallback: false, extra: 1 },
+    { sku: "potion", drawnSku: "sword", fallback: true },
+  ];
+  const { calls } = installMulti(20, { status: "purchased", draws });
+  const sdk = createGRush();
+  assert.deepEqual(await sdk.shop.purchaseMulti("box"), {
+    ok: true,
+    value: {
+      status: "purchased",
+      draws: [
+        { sku: "sword", drawnSku: "sword", fallback: false },
+        { sku: "potion", drawnSku: "sword", fallback: true },
+      ],
+    },
+    code: "",
+    message: "",
+  });
+  assert.deepEqual(calls, [["purchaseMulti", "box"]]);
+});
+
+test("purchaseMulti leaves out draws GameRush did not send whole", async () => {
+  for (const [raw, value] of [
+    [{ status: "purchased" }, { status: "purchased" }],
+    [{ status: "purchased", draws: [] }, { status: "purchased" }],
+    [
+      { status: "purchased", draws: [{ sku: "sword", drawnSku: "sword", fallback: false }, {}] },
+      { status: "purchased" },
+    ],
+    [
+      { status: "pending", draws: [{ sku: "sword", drawnSku: "sword", fallback: false }] },
+      { status: "pending" },
+    ],
+    [{ status: "cancelled" }, { status: "cancelled" }],
+    [{ status: "later" }, { status: "later" }],
+  ]) {
+    installMulti(20, raw);
+    assert.deepEqual((await createGRush().shop.purchaseMulti("box")).value, value);
+  }
+  installMulti(20, { draws: [] });
+  assert.equal((await createGRush().shop.purchaseMulti("box")).code, "internal");
+});
+
+test("purchaseMulti is unsupported below protocol 20 while the rest of the shop works", async () => {
+  const { calls } = installMulti(19, { status: "purchased" });
+  const sdk = createGRush();
+  assert.equal((await sdk.shop.purchaseMulti("box")).code, "unsupported");
+  assert.equal((await sdk.shop.purchaseMulti("Bad sku")).code, "unsupported");
+  assert.equal(calls.length, 0);
+  assert.equal((await sdk.shop.purchase("box")).ok, true);
+});
+
+test("purchaseMulti checks the sku and keeps the codes of GRushShop", async () => {
+  const { calls } = installMulti(
+    20,
+    Object.assign(new Error("no multi-draw"), { code: "unavailable" }),
+  );
+  const sdk = createGRush();
+  for (const sku of ["Bad sku", "", 1, undefined]) {
+    assert.equal((await sdk.shop.purchaseMulti(sku)).code, "invalidParams");
+  }
+  assert.equal(calls.length, 0);
+  assert.equal((await sdk.shop.purchaseMulti("box")).code, "unavailable");
+  // A runtime that reports protocol 20 but has no purchaseMulti answers unsupported.
+  delete globalThis.GRushShop.purchaseMulti;
+  assert.equal((await sdk.shop.purchaseMulti("box")).code, "unsupported");
+});
+
+const MULTI_CONFIG = [
+  LOTTERY_CONFIG[0],
+  LOTTERY_CONFIG[1],
+  { ...LOTTERY_CONFIG[2], multi: { count: 10, priceJpy: 1000 } },
+  { ...LOTTERY_CONFIG[3], multi: { count: 3, priceJpy: 500 } },
+  { ...LOTTERY_CONFIG[2], sku: "box.plain" },
+];
+
+test("the mock lists a lottery's multi-draw and leaves out a lottery whose multi-draw GameRush refuses", async () => {
+  const sdk = mockSdk();
+  const bad = (sku, multi) => ({ ...LOTTERY_CONFIG[2], sku, multi });
+  sdk.mock.config.shopProducts = [
+    ...MULTI_CONFIG,
+    bad("bad.one", { count: 1, priceJpy: 120 }),
+    bad("bad.twelve", { count: 12, priceJpy: 1000 }),
+    bad("bad.half", { count: 2.5, priceJpy: 120 }),
+    bad("bad.price", { count: 10, priceJpy: 980 }),
+    // 2 single draws cost 240: a multi-draw may not cost more than that.
+    bad("bad.over", { count: 2, priceJpy: 300 }),
+    bad("bad.shape", 10),
+    bad("ok.equal", { count: 10, priceJpy: 1000, extra: 1 }),
+    bad("ok.null", null),
+  ];
+  const { products } = (await sdk.shop.products()).value;
+  assert.deepEqual(
+    products.map((product) => [product.sku, product.multi]),
+    [
+      ["sword", undefined],
+      ["potion", undefined],
+      ["box", { count: 10, priceJpy: 1000 }],
+      ["box.stack", { count: 3, priceJpy: 500 }],
+      ["box.plain", undefined],
+      ["ok.equal", { count: 10, priceJpy: 1000 }],
+      ["ok.null", undefined],
+    ],
+  );
+  assert.equal("multi" in products[4], false);
+  assert.equal((await sdk.shop.purchaseMulti("bad.over")).code, "invalidParams");
+});
+
+test("the mock draws a multi-draw its count of times and grants each draw", async () => {
+  const sdk = mockSdk();
+  sdk.mock.config.shopProducts = MULTI_CONFIG;
+  // The same permanent item twice in one purchase: its second draw is a duplicate.
+  sdk.mock.config.shopLotteryDraw = ["sword", "potion", "sword"];
+  const random = Math.random;
+  let result;
+  try {
+    // The draws the list does not name go by the odds: 0.5 is past the sword's 12.5%.
+    Math.random = () => 0.5;
+    result = (await sdk.shop.purchaseMulti("box")).value;
+  } finally {
+    Math.random = random;
+  }
+  assert.equal(result.status, "purchased");
+  assert.deepEqual(result.draws.slice(0, 3), [
+    { sku: "sword", drawnSku: "sword", fallback: false },
+    { sku: "potion", drawnSku: "potion", fallback: false },
+    { sku: "potion", drawnSku: "sword", fallback: true },
+  ]);
+  assert.deepEqual(
+    result.draws.slice(3),
+    Array(7).fill({ sku: "potion", drawnSku: "potion", fallback: false }),
+  );
+  const pending = (await sdk.shop.pending()).value;
+  assert.deepEqual(
+    pending.map((grant) => grant.sku),
+    result.draws.map((draw) => draw.sku),
+  );
+  assert.equal(new Set(pending.map((grant) => grant.id)).size, 10);
+  assert.deepEqual(
+    (await sdk.shop.owned()).value.map((grant) => [grant.sku, grant.count]),
+    [["sword", 1]],
+  );
+  assert.equal((await sdk.shop.ack(pending.map((grant) => grant.id))).value, 10);
+
+  // One sku names every draw. A stack lottery hands the owned item over again.
+  sdk.mock.config.shopLotteryDraw = "sword";
+  assert.deepEqual(
+    (await sdk.shop.purchaseMulti("box.stack")).value.draws,
+    Array(3).fill({ sku: "sword", drawnSku: "sword", fallback: false }),
+  );
+  assert.deepEqual(
+    (await sdk.shop.owned()).value.map((grant) => [grant.sku, grant.count]),
+    [["sword", 4]],
+  );
+  // A single draw takes the first of a list.
+  sdk.mock.config.shopLotteryDraw = ["potion", "sword"];
+  assert.equal((await sdk.shop.purchase("box.stack")).value.drawnSku, "potion");
+});
+
+test("the mock draws each draw of a multi-draw by the odds", async () => {
+  const sdk = mockSdk();
+  sdk.mock.config.shopProducts = MULTI_CONFIG;
+  const random = Math.random;
+  let step = 0;
+  let draws;
+  try {
+    Math.random = () => (step++ % 10) / 10;
+    draws = (await sdk.shop.purchaseMulti("box")).value.draws;
+  } finally {
+    Math.random = random;
+  }
+  // 12.5% sword: of 0, 0.1 … 0.9, the draws at 0 and 0.1 hit it, and the second is a duplicate.
+  assert.deepEqual(
+    draws.map((draw) => [draw.sku, draw.drawnSku, draw.fallback]),
+    [
+      ["sword", "sword", false],
+      ["potion", "sword", true],
+      ...Array(8).fill(["potion", "potion", false]),
+    ],
+  );
+});
+
+test("the mock refuses a multi-draw where GameRush refuses it", async () => {
+  const sdk = mockSdk();
+  sdk.mock.config.shopProducts = MULTI_CONFIG;
+  assert.equal((await sdk.shop.purchaseMulti("box.plain")).code, "unavailable");
+  assert.equal((await sdk.shop.purchaseMulti("sword")).code, "unavailable");
+  assert.equal((await sdk.shop.purchaseMulti("nope")).code, "invalidParams");
+  assert.equal((await sdk.shop.purchaseMulti("Bad sku")).code, "invalidParams");
+
+  for (const status of ["cancelled", "pending"]) {
+    sdk.mock.config.shopPurchaseStatus = status;
+    assert.deepEqual((await sdk.shop.purchaseMulti("box")).value, { status });
+  }
+  sdk.mock.config.shopPurchaseStatus = "purchased";
+  sdk.mock.config.signedIn = false;
+  assert.equal((await sdk.shop.purchaseMulti("box")).code, "signInRequired");
+  sdk.mock.config.signedIn = true;
+  sdk.mock.config.shopEnabled = false;
+  assert.equal((await sdk.shop.purchaseMulti("box")).code, "unsupported");
+  assert.deepEqual((await sdk.shop.pending()).value, []);
+});

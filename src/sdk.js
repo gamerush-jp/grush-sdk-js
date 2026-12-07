@@ -26,6 +26,7 @@ import {
   shopGrantOf,
   shopPendingEventOf,
   shopProductsOf,
+  shopPurchaseMultiOf,
   shopPurchaseOf,
   signInResultOf,
   submitResultOf,
@@ -36,7 +37,7 @@ import {
 import { CODES, failure, ok, unsupported } from "./result.js";
 import { createRoom } from "./room.js";
 
-export const VERSION = "0.30.0";
+export const VERSION = "0.31.0";
 const REQUIRED_PROTOCOL_VERSION = 1;
 const PLAYER_STATE_PROTOCOL_VERSION = 2;
 const SHARE_PROTOCOL_VERSION = 3;
@@ -72,6 +73,8 @@ const NOTIFICATIONS_PROTOCOL_VERSION = 17;
 const PEER_PROFILE_PROTOCOL_VERSION = 18;
 // achievements.unlock and list. Older runtimes cannot reach the achievements the author defined.
 const ACHIEVEMENTS_PROTOCOL_VERSION = 19;
+// shop.purchaseMulti, a lottery's multi-draw. Older runtimes cannot buy one.
+const SHOP_MULTI_PROTOCOL_VERSION = 20;
 // The sku rule GameRush applies when the author registers a product. A sku that cannot exist is rejected
 // here instead of reaching GameRush.
 const SHOP_SKU_PATTERN = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
@@ -377,6 +380,23 @@ export function createGRush(options = {}) {
         );
       }
       return mapped("shop.purchase", { sku }, required(shopPurchaseOf), SHOP_PROTOCOL_VERSION);
+    },
+    purchaseMulti(sku) {
+      const active = backend();
+      if (!active.isAvailable() || active.protocolVersion() < SHOP_MULTI_PROTOCOL_VERSION) {
+        return Promise.resolve(unsupported());
+      }
+      if (typeof sku !== "string" || !SHOP_SKU_PATTERN.test(sku)) {
+        return Promise.resolve(
+          failure(CODES.invalidParams, "sku must be 1-64 lowercase letters, digits, or _ . - ."),
+        );
+      }
+      return mapped(
+        "shop.purchaseMulti",
+        { sku },
+        required(shopPurchaseMultiOf),
+        SHOP_MULTI_PROTOCOL_VERSION,
+      );
     },
     pending: () =>
       mapped("shop.pending", undefined, listIn("grants", shopGrantOf), SHOP_PROTOCOL_VERSION),

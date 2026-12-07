@@ -291,6 +291,16 @@ export type GRushShopDuplicatePolicy = "fallback" | "stack";
 export type GRushShopItemRef = { sku: string; name: string };
 
 /**
+ * 抽選の多連（1 回の購入でまとめて引く買い方）。作者が多連を足した抽選だけが持つ。`shop.purchaseMulti` で買う。
+ */
+export type GRushShopLotteryMulti = {
+  /** 1 回の購入で引く回数（2〜11）。 */
+  count: number;
+  /** 多連の 1 回の購入の税込みの価格（円）。 */
+  priceJpy: number;
+};
+
+/**
  * GameRush で作者が商品に付けられる価格（税込みの円）。Studio の価格の選択肢と同じ。
  * `GRush.SHOP_PRICES_JPY` に同じ値が並ぶ。
  */
@@ -314,6 +324,8 @@ export type GRushShopProduct = {
   duplicatePolicy?: GRushShopDuplicatePolicy;
   /** 抽選だけが持つ。`duplicatePolicy` が `"fallback"` のときに代わりに渡すアイテム（消費のアイテム）。`"stack"` では `null`。 */
   fallback?: GRushShopItemRef | null;
+  /** 抽選のうち、作者が多連を足したものだけが持つ、多連の回数と価格。`protocolVersion` 20 以上の GameRush が返す。 */
+  multi?: GRushShopLotteryMulti;
 };
 
 /**
@@ -336,6 +348,11 @@ export type GRushMockShopProduct = {
   duplicatePolicy?: GRushShopDuplicatePolicy;
   /** 抽選だけ。`duplicatePolicy` が `"fallback"` のときに代わりに渡す、同じ `shopProducts` の消費の商品の sku。`"stack"` では省く。 */
   fallbackSku?: string | null;
+  /**
+   * 抽選だけ。多連の回数と価格。`count` は 2〜11 の整数、`priceJpy` は多連の 1 回の購入の価格で、単発の価格 × `count` を
+   * 超えない。合わない設定の抽選はモックが外す。省くと多連の無い抽選。
+   */
+  multi?: { count: number; priceJpy: GRushShopPriceJpy };
 };
 
 export type GRushShopProducts = {
@@ -372,6 +389,33 @@ export type GRushShopPurchaseResult = {
   drawnSku?: string;
   /** 抽選だけ。持っている買い切りのアイテムが当たり、代わり（商品の `fallback`）を渡したとき `true`。 */
   fallback?: boolean;
+};
+
+/** 多連で引いた 1 回ぶんの結果。 */
+export type GRushShopDraw = {
+  /** 渡したアイテムの sku。当たったアイテムか、かぶったときの代わりのアイテム。`pending` の付与の `sku` と同じ。 */
+  sku: string;
+  /** 当たったアイテムの sku。 */
+  drawnSku: string;
+  /** 持っている買い切りのアイテムが当たり、代わり（商品の `fallback`）を渡したとき `true`。 */
+  fallback: boolean;
+};
+
+/**
+ * `purchased`: 買い終え、引いた回数ぶんのアイテムが `pending` に入った。
+ * `pending`: 支払いの確認や保護者の承認を待っている。済むと `pending` に入る。
+ * `cancelled`: プレイヤーが購入をやめた。Web の GameRush で `purchaseMulti` を呼んだときも `cancelled`。
+ * 知らない値が増えても読めるよう、文字列のまま渡す。
+ */
+export type GRushShopPurchaseMultiStatus = "purchased" | "pending" | "cancelled" | (string & {});
+
+export type GRushShopPurchaseMultiResult = {
+  status: GRushShopPurchaseMultiStatus;
+  /**
+   * 引いた結果を、引いた順に。`purchased` のときだけ、GameRush が全件を知らせたら載る。載らないこともあるので、
+   * 当たったアイテムを見せる演出に使い、セーブへの反映は `pending` の付与で行う。
+   */
+  draws?: GRushShopDraw[];
 };
 
 /** 支払いで届いたアイテム。 */
@@ -765,9 +809,10 @@ export type GRushMockConfig = {
   shopProducts: GRushMockShopProduct[];
   /**
    * 抽選で必ず当てるアイテムの sku。その抽選の中身に無い sku と `null` では、確率どおりに引く。かぶったときの扱いを
-   * 試すのに使う。既定 `null`。
+   * 試すのに使う。配列にすると、多連の 1 回目・2 回目…に当てるアイテムを順に決める（単発は先頭を使い、配列に無い回と
+   * 中身に無い sku の回は確率どおりに引く）。既定 `null`。
    */
-  shopLotteryDraw: string | null;
+  shopLotteryDraw: string | string[] | null;
   /**
    * `shop.purchase` の答え。`"purchased"` では、iOS のアプリと同じく付与を `pending` に積んで `purchased` と渡した `sku` を
    * 返す。`"cancelled"` と `"pending"` にすると付与せずにその値を返す。`"redirecting"` は非推奨で、GameRush はこの値を
@@ -1080,6 +1125,13 @@ export interface GRushSdk {
      * 送らずに `invalidParams`。iOS のアプリのゲストは `signInRequired`。
      */
     purchase(sku: string): Promise<GRushResult<GRushShopPurchaseResult>>;
+    /**
+     * 抽選を多連で買う。1 回の購入で、商品の `multi.count` 回を続けて引き、`multi.priceJpy` を支払う。引いた回数ぶんの
+     * 付与が `pending` に入る（付与の ID は 1 回ごとに別）ので、`purchase` と同じく `pending` を読んで反映し `ack` する。
+     * 多連の無い抽選と、抽選でない商品に呼ぶと `unavailable`。買える面と、sku の形・ゲストの扱いは `purchase` と同じ。
+     * `protocolVersion` 20 未満の GameRush と GameRush の外では `unsupported`。
+     */
+    purchaseMulti(sku: string): Promise<GRushResult<GRushShopPurchaseMultiResult>>;
     /** 届いたが、まだ `ack` していない付与（古い順に、1 回に最大 100 件）。`ack` したら、残りがあればもう一度読む。 */
     pending(): Promise<GRushResult<GRushShopGrant[]>>;
     /**
