@@ -36,7 +36,7 @@ GameRush（https://gamerush.jp）は、ブラウザで動くゲームを縦の�
 | [setup-javascript.md](docs/setup-javascript.md) | 素の `index.html` のゲームに SDK を入れるとき・クラウドセーブを使うとき |
 | [engines.md](docs/engines.md) | ビルドを書き出す・zip にするとき。受け取れるファイル・上限・通信できる先・弾かれたときの確認 |
 | [optimization.md](docs/optimization.md) | ロードが遅い・重い・スマホで落ちるとき。エンジンごとのおすすめのビルド設定 |
-| [pause-and-touch.md](docs/pause-and-touch.md) | フィードで止められたときの振る舞い・セーブの時機・タッチ操作・スクショの撮られ方を決めるとき |
+| [pause-and-touch.md](docs/pause-and-touch.md) | フィードで止められたときの振る舞い・セーブの時機・タッチ操作・画面の端に隠れる分の避け方・スクショの撮られ方を決めるとき |
 | [leaderboards.md](docs/leaderboards.md) | スコアを送る・ランキングを出すとき。`grush.json` での宣言 |
 | [player-state.md](docs/player-state.md) | ほかのプレイヤーに見せる状態（クラウドに置く公開のセーブ）・相手探し・通報を使うとき |
 | [multiplayer.md](docs/multiplayer.md) | 部屋に入って対戦・協力するとき・フレンドを部屋へ招くとき |

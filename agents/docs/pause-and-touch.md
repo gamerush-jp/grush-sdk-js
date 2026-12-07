@@ -1,4 +1,4 @@
-# 一時停止・セーブ・タッチ操作・スクショ
+# 一時停止・セーブ・タッチ操作・画面の端の余白・スクショ
 
 > GameRush の開発者向け文書（https://gamerush.jp/developers）から生成した写しです。SDK を上げたら入れ直してください。
 > 元のページ: https://gamerush.jp/developers/optimization#pause ・ https://gamerush.jp/developers/optimization#touch
@@ -65,6 +65,47 @@ GameRush はエンジンを問わずどのゲームにも、スワイプで文�
 - **文字を選ばせたいところだけ `user-select: text` と `-webkit-user-select: text` を書く。** GameRush の設定は要素の一つ一つに当たるので、選ばせたい要素とその子孫の両方（`.log, .log *` のように）に書いてください。詳細度は 0 なので、ゲームのスタイルが常に優先されます。入力欄はもとから選択できます。
 - **スクショに映したいものは canvas に描く。** コメントに添付するスクショには、基準の canvas と、それに重なっている見えている canvas が映りますが、HTML の要素で出した文字や画像は映りません（映すには、下の「HTML の要素ごと撮る」の `dom` を使います。GameRush のアプリでコメントに添付するスクショには、何もしなくても映ります）。WebGL の canvas を重ねている場合は、基準の canvas と同じ処理の中で描いた canvas か、`preserveDrawingBuffer: true` で作った canvas だけが映ります。基準の canvas の選ばれ方と、見た目どおりに撮られないときの直し方は、下の「スクショの撮られ方」にあります。
 - **別のオリジンの画像は、CORS を許可して読み込んでから canvas に描く。** 許可なしに描いた canvas はブラウザが読み出しを禁じるので、スクショに映りません。基準の canvas がそうなると、スクショを添付できなくなります。
+
+<a id="safe-area"></a>
+### 画面の端の余白
+
+GameRush の iOS・Android のアプリでは、プレイ中のゲームを画面の上端まで広げます。ゲームの上端の一部は、時計や電池のステータスバーとノッチに隠れます。GameRush は、ゲームの画面の上下左右の端が隠れる量を CSS 変数と `window.GRushSafeArea` で渡すので、スコアやボタンはその分だけ内側に置いてください。
+
+```html
+<style>
+  /* スコアの帯を、端の隠れる分だけ内側へ寄せる */
+  .hud {
+    position: absolute;
+    top: calc(var(--grush-safe-area-top, 0px) + 8px);
+    left: calc(var(--grush-safe-area-left, 0px) + 8px);
+    right: calc(var(--grush-safe-area-right, 0px) + 8px);
+  }
+</style>
+```
+
+- **CSS 変数は `--grush-safe-area-top`・`--grush-safe-area-right`・`--grush-safe-area-bottom`・`--grush-safe-area-left` です。** 値は CSS px の長さ（`47px` など）で、隠れない辺は `0px` です。値が変わると、変数も書き換わります。
+- **隠れない面では 0 です。** GameRush の Web と LINE のミニアプリ、ほかのサイトへの埋め込みでは、ゲームの画面は隠れないので 4 辺とも `0px` です。GameRush の中で開いたゲームでは変数がいつも定義されているので、`var(--grush-safe-area-top, 0px)` の 2 つ目の値（ここでは `0px`）が使われるのは、GameRush の外でゲームのファイルを直接開いたときだけです。
+- **横向きの画面に回して遊ぶゲームでは、隠れる辺が変わります。** 縦の画面で横長のゲームを回して見せるときは、ゲームの左端が画面の上端に来るので、`--grush-safe-area-left` に値が入ります。4 辺をそれぞれ避けてください。
+- 閲覧モードのカードに縮めて見せている間も、値はプレイ中と同じです。
+
+canvas に UI を描くゲームは、JavaScript で値を読んでください。`window.GRushSafeArea` の `top`・`right`・`bottom`・`left` が今の量（CSS px の整数）です。値が変わるたびに `window.GRushSafeArea.onChange(handler)` の `handler` が `{ top, right, bottom, left }` を受け取り、`window` に `grush:safe-area` イベント（`detail` は同じ形）が届きます。`onChange` の戻り値を呼ぶと受け取りをやめます。値は CSS px なので、canvas の画素の数と違うときは直して使ってください。
+
+```javascript
+// canvas に描く UI は、CSS px を canvas の画素へ直して避ける
+function layoutHud(insets) {
+  const scale = canvas.width / canvas.clientWidth;
+  hud.top = (insets.top + 8) * scale;
+  hud.left = (insets.left + 8) * scale;
+}
+if (window.GRushSafeArea) {
+  layoutHud(window.GRushSafeArea);
+  window.GRushSafeArea.onChange(layoutHud);
+} else {
+  layoutHud({ top: 0, right: 0, bottom: 0, left: 0 });
+}
+```
+
+`window.GRushSafeArea` が無いとき（GameRush の外で開いたときなど）は、4 辺とも 0 として扱ってください。Unity・Godot・JavaScript の SDK には、この値を読む口はありません。
 
 <a id="screenshot"></a>
 ### スクショの撮られ方
