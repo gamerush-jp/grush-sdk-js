@@ -1,4 +1,4 @@
-/*! GameRush SDK for JavaScript v0.32.1
+/*! GameRush SDK for JavaScript v0.33.0
  * Docs: https://gamerush.jp/sdk
  * Source: https://github.com/gamerush-jp/grush-sdk-js
  * Issues: https://github.com/gamerush-jp/grush-sdk-js/issues
@@ -345,7 +345,10 @@
     return ACHIEVEMENT_LOCALES.includes(primary) ? primary : null;
   }
   var ACHIEVEMENT_FIELDS = /* @__PURE__ */ new Set(["key", "texts", "icon", "hidden", "reward"]);
-  var REWARD_FIELDS = /* @__PURE__ */ new Set(["kind", "image"]);
+  var REWARD_FIELDS = /* @__PURE__ */ new Set(["kind", "image", "label"]);
+  var TAG_LABEL_PATTERN = /^(?!\p{Default_Ignorable_Code_Point})[\p{L}\p{N}](?:(?!\p{Default_Ignorable_Code_Point})[\p{L}\p{N}\p{Mn}\p{Mc}])*$/u;
+  var MAX_TAG_LABEL_LENGTH = 6;
+  var MAX_TAG_LABEL_CODE_POINTS = 12;
   var VISIBLY_BLANK2 = /^[\s\p{Z}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u115F\u1160\u3164\uFFA0\u2800]*$/u;
   function invalidAchievementField(field) {
     return { ok: false, error: `${MANIFEST_PATH} has an invalid achievement value: ${field}` };
@@ -358,6 +361,15 @@
     if (typeof raw !== "string") return null;
     const text2 = raw.replace(LONE_SURROGATE2, "").replace(LINE_BREAKING_OR_CONTROL2, " ").trim();
     return VISIBLY_BLANK2.test(text2) ? "" : text2;
+  }
+  function tagLabel(value) {
+    if (typeof value !== "string") return null;
+    const label = value.normalize("NFC");
+    if (!TAG_LABEL_PATTERN.test(label)) return null;
+    const codePoints = [...label];
+    if (codePoints.length > MAX_TAG_LABEL_CODE_POINTS) return null;
+    const length = codePoints.filter((char) => !/\p{M}/u.test(char)).length;
+    return length <= MAX_TAG_LABEL_LENGTH ? label : null;
   }
   function achievementTexts(value) {
     if (!isPlainObject(value)) return null;
@@ -385,15 +397,24 @@
     const kind = value.kind;
     if (kind === "none" || kind === "badge") {
       if (value.image !== void 0) return invalidAchievementField(`${at}.image`);
+      if (value.label !== void 0) return invalidAchievementField(`${at}.label`);
       return { ok: true, reward: { kind } };
     }
-    if (kind !== "frame" && kind !== "background") return invalidAchievementField(`${at}.kind`);
+    if (kind !== "frame" && kind !== "background" && kind !== "tag") {
+      return invalidAchievementField(`${at}.kind`);
+    }
     if (typeof value.image !== "string") return invalidAchievementField(`${at}.image`);
     const image = value.image.replaceAll("\\", "/").replace(/^\/+/, "").trim();
     if (image === "" || image === MANIFEST_PATH || image.split("/").some((part) => part === ".." || part === ".") || !/\.(gif|webp)$/i.test(image)) {
       return invalidAchievementField(`${at}.image`);
     }
-    return { ok: true, reward: { kind, image } };
+    if (kind !== "tag") {
+      if (value.label !== void 0) return invalidAchievementField(`${at}.label`);
+      return { ok: true, reward: { kind, image } };
+    }
+    const label = tagLabel(value.label);
+    if (label === null) return invalidAchievementField(`${at}.label`);
+    return { ok: true, reward: { kind, image, label } };
   }
   function readAchievements(parsed) {
     const list = parsed.achievements ?? [];
@@ -3172,7 +3193,7 @@
   }
 
   // src/sdk.js
-  var VERSION = "0.32.1";
+  var VERSION = "0.33.0";
   var REQUIRED_PROTOCOL_VERSION = 1;
   var PLAYER_STATE_PROTOCOL_VERSION = 2;
   var SHARE_PROTOCOL_VERSION = 3;

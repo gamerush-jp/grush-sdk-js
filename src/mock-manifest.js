@@ -180,7 +180,15 @@ export function achievementLocaleOf(value) {
 }
 
 const ACHIEVEMENT_FIELDS = new Set(["key", "texts", "icon", "hidden", "reward"]);
-const REWARD_FIELDS = new Set(["kind", "image"]);
+const REWARD_FIELDS = new Set(["kind", "image", "label"]);
+// The label of a tag (the badge next to the player's name): letters and digits, with the combining marks
+// that go with them (tone and vowel marks). It may not start with a combining mark, and has no spaces,
+// symbols, emoji, or characters drawn as nothing. Up to 6 characters, not counting the combining marks, and
+// 12 code points with them.
+const TAG_LABEL_PATTERN =
+  /^(?!\p{Default_Ignorable_Code_Point})[\p{L}\p{N}](?:(?!\p{Default_Ignorable_Code_Point})[\p{L}\p{N}\p{Mn}\p{Mc}])*$/u;
+const MAX_TAG_LABEL_LENGTH = 6;
+const MAX_TAG_LABEL_CODE_POINTS = 12;
 // GameRush treats a text made only of these as empty: spaces, control and format characters, the
 // characters drawn as nothing, and the Hangul fillers and Braille blank drawn as a space.
 const VISIBLY_BLANK =
@@ -200,6 +208,17 @@ function achievementLine(raw) {
   if (typeof raw !== "string") return null;
   const text = raw.replace(LONE_SURROGATE, "").replace(LINE_BREAKING_OR_CONTROL, " ").trim();
   return VISIBLY_BLANK.test(text) ? "" : text;
+}
+
+// The label of a tag, in NFC, or null when it breaks the rules.
+function tagLabel(value) {
+  if (typeof value !== "string") return null;
+  const label = value.normalize("NFC");
+  if (!TAG_LABEL_PATTERN.test(label)) return null;
+  const codePoints = [...label];
+  if (codePoints.length > MAX_TAG_LABEL_CODE_POINTS) return null;
+  const length = codePoints.filter((char) => !/\p{M}/u.test(char)).length;
+  return length <= MAX_TAG_LABEL_LENGTH ? label : null;
 }
 
 // The texts per language. A language with neither a title nor a description is dropped, and at least
@@ -231,9 +250,12 @@ function achievementReward(value, at) {
   const kind = value.kind;
   if (kind === "none" || kind === "badge") {
     if (value.image !== undefined) return invalidAchievementField(`${at}.image`);
+    if (value.label !== undefined) return invalidAchievementField(`${at}.label`);
     return { ok: true, reward: { kind } };
   }
-  if (kind !== "frame" && kind !== "background") return invalidAchievementField(`${at}.kind`);
+  if (kind !== "frame" && kind !== "background" && kind !== "tag") {
+    return invalidAchievementField(`${at}.kind`);
+  }
   if (typeof value.image !== "string") return invalidAchievementField(`${at}.image`);
   const image = value.image.replaceAll("\\", "/").replace(/^\/+/, "").trim();
   // The image is a GIF or WebP file of the build, named by its path from the top of the build.
@@ -245,7 +267,14 @@ function achievementReward(value, at) {
   ) {
     return invalidAchievementField(`${at}.image`);
   }
-  return { ok: true, reward: { kind, image } };
+  if (kind !== "tag") {
+    if (value.label !== undefined) return invalidAchievementField(`${at}.label`);
+    return { ok: true, reward: { kind, image } };
+  }
+  // A tag is an icon and a short label shown together, so it needs both.
+  const label = tagLabel(value.label);
+  if (label === null) return invalidAchievementField(`${at}.label`);
+  return { ok: true, reward: { kind, image, label } };
 }
 
 function readAchievements(parsed) {

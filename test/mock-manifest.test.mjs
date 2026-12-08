@@ -477,6 +477,36 @@ test("the manifest parser reads achievements with the upload rules", () => {
   );
 });
 
+test("a tag reward needs an image and a short label of letters and digits", () => {
+  const reward = (value) => parseManifest({ achievements: [{ ...FIRST_CLEAR, reward: value }] });
+  const labelError = "grush.json has an invalid achievement value: achievements[0].reward.label";
+  assert.deepEqual(
+    reward({ kind: "tag", image: "tags/champ.gif", label: "王者" }).achievements[0].reward,
+    {
+      kind: "tag",
+      image: "tags/champ.gif",
+      label: "王者",
+    },
+  );
+  // Six characters; combining marks count with the character before them, and the label is kept in NFC.
+  assert.equal(reward({ kind: "tag", image: "t.gif", label: "ABCDEF" }).ok, true);
+  assert.equal(reward({ kind: "tag", image: "t.gif", label: "ก่ก่ก่ก่ก่ก่" }).ok, true);
+  assert.equal(
+    reward({ kind: "tag", image: "t.gif", label: "Cafe\u0301" }).achievements[0].reward.label,
+    "Caf\u00e9",
+  );
+  for (const label of [undefined, 5, "", "ABCDEFG", "A B", "GG!", "🎮", "\u0301A", "A\u200dB"]) {
+    assert.equal(reward({ kind: "tag", image: "t.gif", label }).error, labelError, String(label));
+  }
+  assert.equal(
+    reward({ kind: "tag", label: "王者" }).error,
+    "grush.json has an invalid achievement value: achievements[0].reward.image",
+  );
+  // Other kinds have no label.
+  assert.equal(reward({ kind: "frame", image: "f.gif", label: "王者" }).error, labelError);
+  assert.equal(reward({ kind: "badge", label: "王者" }).error, labelError);
+});
+
 test("loadManifest declares achievements in the mock's language and replaces config.achievements", async () => {
   sdk.mock.config.locale = "en-US";
   sdk.mock.config.achievements = [
