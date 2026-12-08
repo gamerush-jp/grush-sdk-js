@@ -185,10 +185,10 @@ const REWARD_FIELDS = new Set(["kind", "image", "label"]);
 // that go with them (tone and vowel marks). It may not start with a combining mark, and has no spaces,
 // symbols, emoji, or characters drawn as nothing. Up to 6 characters, not counting the combining marks, and
 // 12 code points with them.
-const TAG_LABEL_PATTERN =
+export const TAG_LABEL_PATTERN =
   /^(?!\p{Default_Ignorable_Code_Point})[\p{L}\p{N}](?:(?!\p{Default_Ignorable_Code_Point})[\p{L}\p{N}\p{Mn}\p{Mc}])*$/u;
-const MAX_TAG_LABEL_LENGTH = 6;
-const MAX_TAG_LABEL_CODE_POINTS = 12;
+export const MAX_TAG_LABEL_LENGTH = 6;
+export const MAX_TAG_LABEL_CODE_POINTS = 12;
 // GameRush treats a text made only of these as empty: spaces, control and format characters, the
 // characters drawn as nothing, and the Hangul fillers and Braille blank drawn as a space.
 const VISIBLY_BLANK =

@@ -495,7 +495,24 @@ test("a tag reward needs an image and a short label of letters and digits", () =
     reward({ kind: "tag", image: "t.gif", label: "Cafe\u0301" }).achievements[0].reward.label,
     "Caf\u00e9",
   );
-  for (const label of [undefined, 5, "", "ABCDEFG", "A B", "GG!", "🎮", "\u0301A", "A\u200dB"]) {
+  for (const label of [
+    undefined,
+    5,
+    "",
+    "ABCDEFG",
+    "A B",
+    "GG!",
+    "🎮",
+    "\u0301A",
+    "A\u200dB",
+    "1\ufe0f\u20e3",
+    "A\ufe0f",
+    "A\u034f",
+    "\u115f",
+    " A",
+    null,
+    `Q${"\u0301".repeat(12)}`,
+  ]) {
     assert.equal(reward({ kind: "tag", image: "t.gif", label }).error, labelError, String(label));
   }
   assert.equal(
