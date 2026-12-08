@@ -82,13 +82,13 @@ export type GRushAchievementManifestTexts = Partial<
 
 /**
  * `grush.json` のトロフィーの報酬。`frame`（アイコンのフレーム）と `background`（プロフィールの背景）と `tag`（名前の右の
- * バッジ）は、ビルドに同梱した GIF か WebP の画像を、ビルドの最上位からのパスで名指す。`tag` は、アイコンの画像と並べる
- * 文言 `label`（文字と数字で 6 文字まで）も書く。
+ * バッジ）と `stamp`（コメント欄のスタンプ）は、ビルドに同梱した GIF か WebP の画像を、ビルドの最上位からのパスで名指す。
+ * `tag` は、アイコンの画像と並べる文言 `label`（文字と数字で 6 文字まで）も書く。
  */
 export type GRushAchievementManifestReward =
   | { kind: "none" }
   | { kind: "badge" }
-  | { kind: "frame" | "background"; image: string }
+  | { kind: "frame" | "background" | "stamp"; image: string }
   | { kind: "tag"; image: string; label: string };
 
 export type GRushAchievementManifestEntry = {

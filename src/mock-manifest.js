@@ -181,6 +181,8 @@ export function achievementLocaleOf(value) {
 
 const ACHIEVEMENT_FIELDS = new Set(["key", "texts", "icon", "hidden", "reward"]);
 const REWARD_FIELDS = new Set(["kind", "image", "label"]);
+// The rewards that name an image of the build.
+export const IMAGE_REWARD_KINDS = ["frame", "background", "tag", "stamp"];
 // The label of a tag (the badge next to the player's name): letters and digits, with the combining marks
 // that go with them (tone and vowel marks). It may not start with a combining mark, and has no spaces,
 // symbols, emoji, or characters drawn as nothing. Up to 6 characters, not counting the combining marks, and
@@ -253,7 +255,7 @@ function achievementReward(value, at) {
     if (value.label !== undefined) return invalidAchievementField(`${at}.label`);
     return { ok: true, reward: { kind } };
   }
-  if (kind !== "frame" && kind !== "background" && kind !== "tag") {
+  if (!IMAGE_REWARD_KINDS.includes(kind)) {
     return invalidAchievementField(`${at}.kind`);
   }
   if (typeof value.image !== "string") return invalidAchievementField(`${at}.image`);

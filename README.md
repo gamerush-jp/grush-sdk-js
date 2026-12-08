@@ -17,7 +17,7 @@ git submodule add https://github.com/gamerush-jp/grush-sdk-js.git vendor/grush-s
 ```
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.33.1/grush-sdk.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.34.0/grush-sdk.js"></script>
 ```
 
 CDN から読むときは版を固定すること（`@main` だと、アップロード済みのビルドの挙動が後から変わる）。
@@ -56,7 +56,7 @@ CDN から読むときは版を固定すること（`@main` だと、アップ�
 型（`grush-sdk.d.ts`）が入っているので、別のパッケージは要らない。npm には出していないので、GitHub から版を固定して入れる。
 
 ```bash
-npm install github:gamerush-jp/grush-sdk-js#v0.33.1
+npm install github:gamerush-jp/grush-sdk-js#v0.34.0
 ```
 
 ```ts
@@ -725,7 +725,7 @@ const launched = await GRush.launch.get(); // launched.value.invite は { mode: 
 - 自動で読むときは、同じ key を `defineLeaderboard` か `config.achievements` で置いてあればそちらを使う。`loadManifest` に渡した定義は、それらを置き換える。`loadManifest` か `loadLeaderboards` を呼んだら、自動では読まない
 - トロフィーの宣言は足していく。後から同じ key を宣言すると定義が置き換わり、前に宣言して今回書かなかったトロフィーは残る（GameRush も `grush.json` に無いトロフィーを消さない）
 - トロフィーの文言は、モックの言語（`config.locale`）、日本語、英語、GameRush の言語の並びの順で、書いてある最初の言語を選ぶ
-- 報酬の画像は、パスの形だけを確かめる。画像の中身と大きさはアップロードで確かめる。名前の右のバッジ（`tag`）の文言は、アップロードと同じ規則で確かめる（v0.33.0 から。v0.32.0 と v0.32.1 のモックは `label` を知らない項目として断り、その `grush.json` のランキングとトロフィーの宣言をどれも使わない）
+- 報酬の画像は、パスの形だけを確かめる。画像の中身と大きさはアップロードで確かめる。名前の右のバッジ（`tag`）の文言は、アップロードと同じ規則で確かめる（v0.33.0 から。v0.32.0 と v0.32.1 のモックは `label` を知らない項目として断り、その `grush.json` のランキングとトロフィーの宣言をどれも使わない）。コメント欄のスタンプ（`stamp`）の報酬は v0.34.0 から読む（v0.32.0 から v0.33.1 は知らない種類として断り、同じく宣言をどれも使わない）
 - 先に `addRival` で足した相手は、`grush.json` の定義の枠へ引き継ぐ
 - `enabled: false` の枠は一覧に出ず、投稿と取得は宣言していない key と同じく `invalidParams` になる。grush.json で `minValue` / `maxValue` を書かなかった枠は、GameRush と同じく投稿を受けない
 - `period` が `daily` / `weekly` / `monthly` の枠は、GameRush と同じ期間キー（UTC）を返し、期間が変わると空からやり直す

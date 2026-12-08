@@ -369,6 +369,12 @@ async function useSdk(): Promise<void> {
         reward: { kind: "frame", image: "decorations/frame.gif" },
       },
       { key: "boss", texts: { en: { title: "Boss" } }, icon: "crown", reward: { kind: "badge" } },
+      {
+        key: "gg",
+        texts: { en: { title: "GG" } },
+        icon: "star",
+        reward: { kind: "stamp", image: "stamps/gg.gif" },
+      },
     ],
   });
   const declaredKeys: { leaderboards: string[]; achievements: string[] } | null = declared.ok
@@ -380,6 +386,12 @@ async function useSdk(): Promise<void> {
     achievements: [
       // @ts-expect-error a frame reward names its image.
       { key: "a", texts: {}, icon: "star", reward: { kind: "frame" } },
+    ],
+  });
+  local.mock.loadManifest({
+    achievements: [
+      // @ts-expect-error a stamp has no label.
+      { key: "a", texts: {}, icon: "star", reward: { kind: "stamp", image: "s.gif", label: "GG" } },
     ],
   });
   local.mock.loadManifest({

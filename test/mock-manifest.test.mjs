@@ -477,6 +477,25 @@ test("the manifest parser reads achievements with the upload rules", () => {
   );
 });
 
+test("a stamp reward names an image and takes no label", () => {
+  const reward = (value) => parseManifest({ achievements: [{ ...FIRST_CLEAR, reward: value }] });
+  assert.deepEqual(reward({ kind: "stamp", image: "/stamps/gg.gif" }).achievements[0].reward, {
+    kind: "stamp",
+    image: "stamps/gg.gif",
+  });
+  assert.equal(
+    reward({ kind: "stamp", image: "stamps/gg.gif", label: "GG" }).error,
+    "grush.json has an invalid achievement value: achievements[0].reward.label",
+  );
+  for (const image of [undefined, "gg.png", "../gg.gif"]) {
+    assert.equal(
+      reward({ kind: "stamp", image }).error,
+      "grush.json has an invalid achievement value: achievements[0].reward.image",
+      String(image),
+    );
+  }
+});
+
 test("a tag reward needs an image and a short label of letters and digits", () => {
   const reward = (value) => parseManifest({ achievements: [{ ...FIRST_CLEAR, reward: value }] });
   const labelError = "grush.json has an invalid achievement value: achievements[0].reward.label";

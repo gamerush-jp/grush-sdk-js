@@ -1,4 +1,4 @@
-/*! GameRush SDK for JavaScript v0.33.1
+/*! GameRush SDK for JavaScript v0.34.0
  * Docs: https://gamerush.jp/sdk
  * Source: https://github.com/gamerush-jp/grush-sdk-js
  * Issues: https://github.com/gamerush-jp/grush-sdk-js/issues
@@ -345,6 +345,7 @@ function achievementLocaleOf(value) {
 }
 var ACHIEVEMENT_FIELDS = /* @__PURE__ */ new Set(["key", "texts", "icon", "hidden", "reward"]);
 var REWARD_FIELDS = /* @__PURE__ */ new Set(["kind", "image", "label"]);
+var IMAGE_REWARD_KINDS = ["frame", "background", "tag", "stamp"];
 var TAG_LABEL_PATTERN = /^(?!\p{Default_Ignorable_Code_Point})[\p{L}\p{N}](?:(?!\p{Default_Ignorable_Code_Point})[\p{L}\p{N}\p{Mn}\p{Mc}])*$/u;
 var MAX_TAG_LABEL_LENGTH = 6;
 var MAX_TAG_LABEL_CODE_POINTS = 12;
@@ -399,7 +400,7 @@ function achievementReward(value, at) {
     if (value.label !== void 0) return invalidAchievementField(`${at}.label`);
     return { ok: true, reward: { kind } };
   }
-  if (kind !== "frame" && kind !== "background" && kind !== "tag") {
+  if (!IMAGE_REWARD_KINDS.includes(kind)) {
     return invalidAchievementField(`${at}.kind`);
   }
   if (typeof value.image !== "string") return invalidAchievementField(`${at}.image`);
@@ -3192,7 +3193,7 @@ function createRoom(source, info, onClosed) {
 }
 
 // src/sdk.js
-var VERSION = "0.33.1";
+var VERSION = "0.34.0";
 var REQUIRED_PROTOCOL_VERSION = 1;
 var PLAYER_STATE_PROTOCOL_VERSION = 2;
 var SHARE_PROTOCOL_VERSION = 3;
