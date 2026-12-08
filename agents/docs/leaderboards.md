@@ -123,7 +123,7 @@ const near = await GRush.leaderboards.aroundMe("high_score", { range: 5 });
 | `minValue` / `maxValue` | 任意 | 数値。両方そろえて書き、`minValue` を小さくします。省くと値域なしで、その枠は投稿を受けません |
 | `enabled` | 任意 | 省くと `true`。`false` で停止します |
 
-最上位に書けるのは `leaderboards` と、実績の定義の `achievements`（[実績](achievements.md#achievements)）と、`$schema` だけです。知らない項目・重複した `key`・21 個以上の定義・64KB を超えるファイルは、綴りの誤りを見逃さないよう拒みます。Studio はアップロードの前に同じ規則で確かめます。
+最上位に書けるのは `leaderboards` と、トロフィーの定義の `achievements`（[トロフィー](achievements.md#achievements)）と、`$schema` だけです。知らない項目・重複した `key`・21 個以上の定義・64KB を超えるファイルは、綴りの誤りを見逃さないよう拒みます。Studio はアップロードの前に同じ規則で確かめます。
 
 反映は `key` ごとで、同じ内容なら何も書きません。`grush.json` に書かなかった `key` の枠は、消えも止まりもしません。止めるときは `"enabled": false` と書きます。消すときは、Studio の画面か API で行ってください。`grush.json` に書いた `key` の枠の `title`・値域・`enabled` は、Studio の画面や API で変えても、`grush.json` を含むビルドを次に上げたときにファイルの値へ戻ります。
 

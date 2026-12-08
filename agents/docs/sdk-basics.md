@@ -31,7 +31,7 @@
 | `Internal` | GameRush から読めない答えが返った、またはほかのどれにも当たらない失敗。SDK が知らないコードもこれになる |
 | `PreviewRequired` | 確認用の表示を購読せずに、他プレイヤーの公開状態を読もうとした（[確認用の表示](player-state.md#player-state-preview)）。購読すれば通る |
 | `NotificationNotFound` | Studio で定めていない名前の通知を予約・取り消そうとした（[通知を予約する](notifications.md#notifications)） |
-| `AchievementNotFound` | Studio で定めていないか、無効にした名前の実績を解除しようとした（[実績](achievements.md#achievements)） |
+| `AchievementNotFound` | Studio で定めていないか、無効にした名前のトロフィーを獲得しようとした（[トロフィー](achievements.md#achievements)） |
 
 JavaScript には、クラウドセーブの版ずれ（`baseRevision` の不一致）を表す `conflict` もあります。部屋の `error` の `code` と `close` の `reason` は、この一覧とは別の文字列で、どの SDK でも同じ綴りのまま届きます。
 
@@ -61,8 +61,8 @@ GameRush は、メソッドごとに続けて呼べる回数と、1 回分が戻
 | サーバの時刻 | 3 回 | 2 秒 |
 | サインインのシート | 1 回 | 10 秒 |
 | 通知の予約・取り消し | 5 回 | 2 秒 |
-| 実績の解除 | 5 回 | 2 秒 |
-| 実績の一覧 | 2 回 | 5 秒 |
+| トロフィーの獲得 | 5 回 | 2 秒 |
+| トロフィーの一覧 | 2 回 | 5 秒 |
 
 - 表に無いメソッドにも、同じ形の上限があります。
 - ランキングの投稿・相手探し・受信箱の送信・交換所の書き込み・部屋への join・共有・通報には、GameRush のサーバにも別の上限があります。値はそれぞれの節に書いてあります。

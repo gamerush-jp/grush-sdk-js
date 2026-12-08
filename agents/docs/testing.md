@@ -17,7 +17,7 @@ WebGL / Web 書き出し以外では、SDK は自動的にモックへ落ちま�
 | 2人目の peer | `GRushMock.AddPeer(name)` | `GRush.mock_add_peer(name)` | `GRush.mock.addPeer(name)` |
 | 部屋のエラー | `GRushMock.RaiseRoomError(code, message)` | `GRush.mock_raise_room_error(code, message)` | `GRush.mock.raiseRoomError(code, message)` |
 | ランキングの枠 | `GRushMockLeaderboards.Define(key, title, …)` | `GRushMockLeaderboards.define(key, title, …)` | `GRush.mock.defineLeaderboard(key, { … })` |
-| ランキングの枠を grush.json の中身で宣言（[ランキング](leaderboards.md#leaderboards)）。JavaScript は実績も宣言する（[実績](achievements.md#achievements)） | `GRushMockLeaderboards.LoadManifest(json)` | `GRushMockLeaderboards.load_manifest(json_text)` | `GRush.mock.loadManifest(manifest)` |
+| ランキングの枠を grush.json の中身で宣言（[ランキング](leaderboards.md#leaderboards)）。JavaScript はトロフィーも宣言する（[トロフィー](achievements.md#achievements)） | `GRushMockLeaderboards.LoadManifest(json)` | `GRushMockLeaderboards.load_manifest(json_text)` | `GRush.mock.loadManifest(manifest)` |
 | ランキングの他プレイヤー | `GRushMockLeaderboards.AddRival(key, name, value)` | `GRushMockLeaderboards.add_rival(key, name, value)` | `GRush.mock.addRival(key, name, value)` |
 | 他プレイヤーの公開状態 | `GRushMockPlayerStates.Define(id, json, hidden)` | `GRushMockPlayerStates.define(id, payload, hidden)` | `GRush.mock.definePlayerState(id, payload, { hidden })` |
 | rating 付きの公開状態（相手探し） | `GRushMockPlayerStates.Define(id, json, hidden, rating)` | `GRushMockPlayerStates.define(id, payload, hidden, rating)` | `GRush.mock.definePlayerState(id, payload, { rating })` |
@@ -32,7 +32,7 @@ WebGL / Web 書き出し以外では、SDK は自動的にモックへ落ちま�
 | プレイヤー状態の通報の確認の答え | `GRushMock.ConfirmPlayerStateReport` | `GRushMock.confirm_player_state_report` | `GRush.mock.config.confirmPlayerStateReport` |
 | 共有の結果（opened / cancelled） | `GRushMock.ShareStatus` | `GRushMock.share_status` | `GRush.mock.config.shareStatus` |
 | 共有できるか | `GRushMock.ShareAvailable` | `GRushMock.share_available` | `GRush.mock.config.shareAvailable` |
-| Studio で定めた実績に見立てる並び（[実績](achievements.md#achievements)） | `GRushMock.Achievements` | `GRushMock.achievements` | `GRush.mock.config.achievements` |
+| Studio で定めたトロフィーに見立てる並び（[トロフィー](achievements.md#achievements)） | `GRushMock.Achievements` | `GRushMock.achievements` | `GRush.mock.config.achievements` |
 | 表示言語（空なら端末の言語）。変更の通知を出すのは Unity だけで、値が変わらなければ出しません | `GRushMock.SetLocale(tag)` | `GRushMock.locale` | `GRush.mock.config.locale` |
 | 起動パラメータ（既定は空。GameRush の制限では確かめずにそのまま返す） | `GRushMock.LaunchParams["item"] = "sword"` | `GRushMock.launch_params = {"item": "sword"}` | `GRush.mock.config.launchParams = { item: "sword" }` |
 
@@ -46,7 +46,7 @@ WebGL / Web 書き出し以外では、SDK は自動的にモックへ落ちま�
 - マルチプレイ: `join` の mode・部屋コード・目安の人数・定員・形を、GameRush と同じ規則で `InvalidParams` で弾きます。モックの部屋はゲームが入ったときの定員と形を覚え、違う定員か形の `join` は、今の部屋の部屋コードを渡したときだけ `InvalidParams` で、部屋コードを渡さないときとほかの部屋コードを渡したときは新しい部屋で始めます。今の部屋が部屋コードを渡した `join` で作られた部屋なら、部屋コードを渡さない `join` は GameRush と同じくそこへ入らず、新しい部屋で始めます。`hub` の部屋では、ホスト以外の送信の宛先を GameRush と同じく確かめます。ホストは番号の最も小さい参加者で、ホストの選び方・入力の 50ms ごとの束ね・送信の上限・ホストの交代は再現しません。満員を試すときは、JavaScript は `GRush.mock.config.maxPeers`、Godot は `GRushMock.max_peers` を下げます（部屋の定員と小さいほうが効きます）。Unity は定員の小さい部屋へ入ってから `AddPeer` します。
 - 相手探し: モックの相手3人は rating 付きの公開状態を持ち、自分と伏せた状態を除いてランダムに返します。件数と rating の範囲の誤りは `InvalidParams` です。
 - 受信箱と交換所: payload・offer・want・give の形と大きさ、自分宛ての禁止、`operationId` での冪等、受付中の出品の 10 件の上限、受諾の結果、pending と ack を実サーバと同じ規則で扱います。モックの相手は届いたメッセージを同じ kind と payload で送り返し、はじめは相手からのメッセージ1通と相手の受付中の出品2件があります。通報を承諾すると相手をブロックし、その相手のメッセージと出品は見えなくなります。送信と出品の頻度の上限は再現しません。
-- 実績: モックに置いた実績だけを一覧で返し、解除は GameRush と同じ順（名前の形・ゲスト・置いていない名前）で断ります。初めての解除だけを新しい解除として返し、解除済みの実績には初めて解除した時刻を返します。ゲストの一覧はどれも解除していない状態で、解除していない隠し実績のタイトルと説明は返しません。置いた実績のタイトルを省くと名前が、アイコンを省くと `trophy` が入ります。トーストは出さず、プレイのセッションの確かめと、プレイしていない間の解除の断りは再現しません。
+- トロフィー: モックに置いたトロフィーだけを一覧で返し、獲得は GameRush と同じ順（名前の形・ゲスト・置いていない名前）で断ります。初めての獲得だけを新しい獲得として返し、獲得済みのトロフィーには初めて獲得した時刻を返します。ゲストの一覧はどれも獲得していない状態で、獲得していない隠しトロフィーのタイトルと説明は返しません。置いたトロフィーのタイトルを省くと名前が、アイコンを省くと `trophy` が入ります。トーストは出さず、プレイのセッションの確かめと、プレイしていない間の獲得の断りは再現しません。
 - クラウドセーブの `fallback: "local"`（JavaScript 版）: `signedIn` が `false` のときはモックの中の端末の保存先に読み書きし、`storage: "local"`・`revision: 0` を返します。`signedIn` を `true` に戻すと、`load` はクラウドに無ければ端末のセーブを返し、`save` と `remove` はクラウドで成功すると端末のセーブを消します。端末の保存先はページを読み直すと空になり、`GRush.mock.reset()` でも空になります。
 
 session 束縛・有効プレイ 10 秒・投稿上限はエディタでは意味を持たないので省いてあります。つまりエディタで通った投稿が実環境で 400 / 403 / 429 になることはあるので、投稿の失敗経路はゲーム側で必ず扱ってください。

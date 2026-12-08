@@ -239,17 +239,17 @@ function achievementWarnings(response) {
   const failed = /** @type {any} */ (response)?.achievements?.failed;
   if (!Array.isArray(failed) || failed.length === 0) return [];
   const reasons = /** @type {Record<string, string>} */ ({
-    "build.achievementManifestLimit": "1つのゲームの実績の上限を超えます",
+    "build.achievementManifestLimit": "1つのゲームのトロフィーの上限を超えます",
     "build.achievementManifestApplyFailed":
       "書き込みに失敗しました。もう一度アップロードしてください",
   });
   return [
-    "ビルドは確定しましたが、grush.json の実績の定義のうち次のものは書けませんでした。",
+    "ビルドは確定しましたが、grush.json のトロフィーの定義のうち次のものは書けませんでした。",
     ...failed.map((item) => {
       const code = typeof item?.code === "string" ? item.code : "";
       return `・${typeof item?.key === "string" ? item.key : "?"}: ${reasons[code] ?? code}`;
     }),
-    "Studio の実績で今の定義を確認してください。",
+    "Studio のトロフィーで今の定義を確認してください。",
   ];
 }
 

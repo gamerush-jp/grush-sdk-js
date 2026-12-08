@@ -712,8 +712,8 @@ describe("通しの流れ（偽の GameRush）", () => {
       assert.match(text, new RegExp(`${fake.origin}/studio/games/${fake.state.gameId}`));
       assert.doesNotMatch(text, /example\.test/);
       assert.match(text, /スコアが投稿済み/);
-      assert.match(text, /grush\.json の実績の定義のうち次のものは書けませんでした/);
-      assert.match(text, /・boss: 1つのゲームの実績の上限を超えます/);
+      assert.match(text, /grush\.json のトロフィーの定義のうち次のものは書けませんでした/);
+      assert.match(text, /・boss: 1つのゲームのトロフィーの上限を超えます/);
 
       // 既存のゲームへ、フォルダから。送り済みのファイルの 412 は成功に扱う。
       out.length = 0;
@@ -798,11 +798,11 @@ describe("通しの流れ（偽の GameRush）", () => {
 test("the upload's grush.json achievement errors read in Japanese", () => {
   assert.equal(
     messageForCode("build.achievementManifestDuplicateKey", { key: "boss" }),
-    "grush.json で実績のキーが重複しています: boss",
+    "grush.json でトロフィーのキーが重複しています: boss",
   );
   assert.equal(
     messageForCode("build.achievementImageSize", { width: 512, height: 512, path: "f.gif" }),
-    "実績の報酬の画像は 512×512 ピクセルにしてください: f.gif",
+    "トロフィーの報酬の画像は 512×512 ピクセルにしてください: f.gif",
   );
   // Every code the upload can answer for grush.json's achievements, with the params GameRush sends.
   const params = {

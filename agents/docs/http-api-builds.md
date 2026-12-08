@@ -55,7 +55,7 @@ curl -X POST "https://gamerush.jp/api/builds/$BUILD_ID/complete" \
 - ファイル数は 2000 まで、合計は 100MB までです（目安は 15MB 以下で、30MB 以上は危険です）。`size` はそのまま送るバイト数を書きます。
 - 使えるファイルの種類は Studio からのアップロードと同じで、拡張子で決まります（大文字小文字は問わず、後ろに `.br` / `.gz` が付いた名前は、その前の拡張子で決まります）。ほかの拡張子のファイルが1つでもあると、作成が `400` `build.unsupportedExtension`（`params.path` に原因のファイル）になります。ソースマップ（`.js.map`）もこれに当たるので、含めないでください。
 - Unity の `Build/x.wasm.br` のように、書き出した時点で `.br` / `.gz` が付いたファイルはその名前のまま送ります。自分で圧縮したファイルを送るときは、元の名前の `path` に `"encoding": "gzip"` か `"encoding": "br"` を添え、`size` は圧縮後の大きさにします。ただし HTML は `encoding` を付けても `.gz` / `.br` の名前でも受け付けず、`400` `build.compressedHtml` になります。`grush.json` は `"encoding": "br"` を受け付けません（下）。
-- 最上位の `grush.json` はランキングと実績の定義として読みます（書式は [SDK ガイドのランキング](leaderboards.md#leaderboards)と[実績](achievements.md#achievements)）。トークンに `leaderboards:write` が無ければ `403` です。`grush.json` は 64KB までで、圧縮しないか `"encoding": "gzip"` で送ります。`"encoding": "br"` は作成の時点で `400` `build.leaderboardManifestCompressed`、圧縮せずに送る 64KB 超のファイルは `400` `build.leaderboardManifestTooLarge` です。gzip で送ったものの大きさは展開してから確かめ、64KB を超えれば complete が `422` を返します。
+- 最上位の `grush.json` はランキングとトロフィーの定義として読みます（書式は [SDK ガイドのランキング](leaderboards.md#leaderboards)と[トロフィー](achievements.md#achievements)）。トークンに `leaderboards:write` が無ければ `403` です。`grush.json` は 64KB までで、圧縮しないか `"encoding": "gzip"` で送ります。`"encoding": "br"` は作成の時点で `400` `build.leaderboardManifestCompressed`、圧縮せずに送る 64KB 超のファイルは `400` `build.leaderboardManifestTooLarge` です。gzip で送ったものの大きさは展開してから確かめ、64KB を超えれば complete が `422` を返します。
 
 使える拡張子は次のとおりです。`.html`・`.js`・`.wasm`・`.data`・`.json`・`.png`・`.jpg`・`.jpeg`・`.gif`・`.bmp`・`.css`・`.unityweb`・`.pck`・`.ico`・`.svg`・`.webp`・`.mp3`・`.m4a`・`.aac`・`.ogg`・`.wav`・`.mp4`・`.txt`・`.csv`・`.xml`・`.yml`・`.yaml`・`.ttf`・`.woff`・`.woff2`・`.webmanifest`・`.bytes`・`.bundle`・`.assetbundle`・`.bin`・`.dat`・`.bank`・`.ress`・`.resource`・`.fnt`・`.atlas`・`.skel`・`.glsl`・`.frag`・`.vert`・`.tmx`・`.tsx`・`.tmj`・`.tsj`・`.otf`・`.webm`・`.ktx`・`.pvr`・`.ktx2`・`.basis`・`.glb`・`.ldtk`
 
@@ -91,7 +91,7 @@ Godot のビルドを API から GameRush のプレイヤーで起動するに�
 | 409（`details` なし、ゲームの状態が変わった） | アップロード中に、ほかの操作でゲームの状態が変わった | 同じ `complete` をもう一度呼ぶ |
 | 409（`details` なし、ビルドが失敗済み・破棄済み） | 前の `complete` で既に失敗したか、ビルドが破棄された | ビルドの作成からやり直す |
 | 422 | 中身の検査で弾かれた（`params.path` に原因のファイル）。アップロード中のビルドは消える | ファイルを直してから作成し直す |
-| 422（`code` が `build.leaderboardManifest`・`build.achievementManifest`・`build.achievementImage` で始まる） | `grush.json` を読めないか、反映できない宣言か、実績の報酬の画像の誤りがある（下の表）。アップロード中のビルドは消える | `grush.json` を直してから作成し直す |
+| 422（`code` が `build.leaderboardManifest`・`build.achievementManifest`・`build.achievementImage` で始まる） | `grush.json` を読めないか、反映できない宣言か、トロフィーの報酬の画像の誤りがある（下の表）。アップロード中のビルドは消える | `grush.json` を直してから作成し直す |
 | 503 | 一時的に処理できなかったか、アップロードの機能を止めている（[エラーの形](http-api.md#errors)） | `Retry-After` があればその秒数だけ待ってから、同じ `complete` をもう一度呼ぶ |
 
 | `grush.json` の 422 の `code` | 原因 |
@@ -104,18 +104,18 @@ Godot のビルドを API から GameRush のプレイヤーで起動するに�
 | `build.leaderboardManifestTooLarge` | 64KB を超える |
 | `build.leaderboardManifestSemanticsLocked` | スコアが投稿済みの枠の `sort`・`valueType`・`aggregation`・`period` を変えようとした（`params.key`） |
 | `build.leaderboardManifestLimit` | すでにある枠と合わせて 1 ゲーム 20 個を超える |
-| `build.achievementManifestUnknownField` | 実績に知らない項目がある（`params.field`） |
-| `build.achievementManifestInvalidField` | 実績の値が正しくない（`params.field`） |
-| `build.achievementManifestDuplicateKey` | 実績の `key` が重複している（`params.key`） |
-| `build.achievementManifestTooMany` | 実績が 51 件以上ある |
-| `build.achievementManifestLimit` | すでにある実績と合わせて 1 ゲーム 50 件を超える |
+| `build.achievementManifestUnknownField` | トロフィーに知らない項目がある（`params.field`） |
+| `build.achievementManifestInvalidField` | トロフィーの値が正しくない（`params.field`） |
+| `build.achievementManifestDuplicateKey` | トロフィーの `key` が重複している（`params.key`） |
+| `build.achievementManifestTooMany` | トロフィーが 51 件以上ある |
+| `build.achievementManifestLimit` | すでにあるトロフィーと合わせて 1 ゲーム 50 件を超える |
 | `build.achievementImageMissing` | 報酬の画像がビルドに無い（`params.path`） |
 | `build.achievementImageCompressed` | 報酬の画像を `encoding` を付けて送った（`params.path`） |
 | `build.achievementImageTooLarge` | 報酬の画像が上限を超える（`params.path`・`params.maxKb`） |
 | `build.achievementImageInvalid` | 報酬の画像の中身が GIF か WebP でないか、拡張子の形式と違う（`params.path`） |
 | `build.achievementImageSize` | 報酬の画像の大きさが種類の決まりと違う（`params.path`・`params.width`・`params.height`） |
 
-`grush.json` を含むビルドの 200 の応答には `leaderboards: { applied, unchanged, failed }` が付きます。`applied` は作成か更新をした `key`、`unchanged` は同じ内容で何も書かなかった `key` です。検査の後に投稿が割り込むなどで書けなかった定義は、ビルドを最新にしたまま `failed: [{ key, code }]` に載ります。`grush.json` に書かなかった `key` の枠は、消えも止まりもしません。実績を宣言したビルドの応答には、同じ形の `achievements: { applied, unchanged, failed }` も付きます。`public` のゲームで審査を待つビルドは、`grush.json` の検査だけを `complete` で行い、ランキングと実績の定義は審査で承認されて配信される時点で反映します。このときの応答には `leaderboards` と `achievements` の代わりに `leaderboardsDeferred: true` が付きます。
+`grush.json` を含むビルドの 200 の応答には `leaderboards: { applied, unchanged, failed }` が付きます。`applied` は作成か更新をした `key`、`unchanged` は同じ内容で何も書かなかった `key` です。検査の後に投稿が割り込むなどで書けなかった定義は、ビルドを最新にしたまま `failed: [{ key, code }]` に載ります。`grush.json` に書かなかった `key` の枠は、消えも止まりもしません。トロフィーを宣言したビルドの応答には、同じ形の `achievements: { applied, unchanged, failed }` も付きます。`public` のゲームで審査を待つビルドは、`grush.json` の検査だけを `complete` で行い、ランキングとトロフィーの定義は審査で承認されて配信される時点で反映します。このときの応答には `leaderboards` と `achievements` の代わりに `leaderboardsDeferred: true` が付きます。
 
 既に `ready` になったビルドへ `complete` をもう一度呼んで 400・409・422 が返ったときは、ビルドは `ready` のまま残り、配信も続きます。失敗扱いにも削除にもならないので、作成からやり直す必要はありません。
 

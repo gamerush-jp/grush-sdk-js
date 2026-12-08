@@ -15,7 +15,7 @@ export type GRushCode =
   | "previewRequired"
   // notifications.schedule・cancel の key の通知を、GameRush の Studio で定めていない。
   | "notificationNotFound"
-  // achievements.unlock の key の実績を、GameRush の Studio か grush.json で定めていないか、無効にしている。
+  // achievements.unlock の key のトロフィーを、GameRush の Studio か grush.json で定めていないか、無効にしている。
   | "achievementNotFound"
   | "internal";
 
@@ -72,7 +72,7 @@ export type GRushLeaderboardManifestEntry = {
   enabled?: boolean;
 };
 
-/** `grush.json` の実績の文言。言語（`ja`・`en`・`ko`・`zh-Hans`・`zh-Hant`・`id`・`fil`・`vi`・`th`）ごとに書く。 */
+/** `grush.json` のトロフィーの文言。言語（`ja`・`en`・`ko`・`zh-Hans`・`zh-Hant`・`id`・`fil`・`vi`・`th`）ごとに書く。 */
 export type GRushAchievementManifestTexts = Partial<
   Record<
     "ja" | "en" | "ko" | "zh-Hans" | "zh-Hant" | "id" | "fil" | "vi" | "th",
@@ -81,7 +81,7 @@ export type GRushAchievementManifestTexts = Partial<
 >;
 
 /**
- * `grush.json` の実績の報酬。`frame`（アイコンのフレーム）と `background`（プロフィールの背景）は、ビルドに同梱した
+ * `grush.json` のトロフィーの報酬。`frame`（アイコンのフレーム）と `background`（プロフィールの背景）は、ビルドに同梱した
  * GIF か WebP の画像を、ビルドの最上位からのパスで名指す。
  */
 export type GRushAchievementManifestReward =
@@ -99,7 +99,7 @@ export type GRushAchievementManifestEntry = {
   reward?: GRushAchievementManifestReward;
 };
 
-/** ビルドの最上位に置く `grush.json` の中身。アップロードでランキングと実績の定義になる。 */
+/** ビルドの最上位に置く `grush.json` の中身。アップロードでランキングとトロフィーの定義になる。 */
 export type GRushManifest = {
   $schema?: string;
   leaderboards?: GRushLeaderboardManifestEntry[];
@@ -592,7 +592,7 @@ export type GRushServerTime = { serverTimeMs: number };
 export type GRushNotificationScheduleResult = { key: string; scheduled: boolean };
 
 /**
- * 実績の絵柄の名前。GameRush が用意した絵柄から、作者が Studio で選ぶ。知らない値が増えても読めるよう、文字列のまま渡す。
+ * トロフィーの絵柄の名前。GameRush が用意した絵柄から、作者が Studio で選ぶ。知らない値が増えても読めるよう、文字列のまま渡す。
  */
 export type GRushAchievementIcon =
   | "trophy"
@@ -613,38 +613,38 @@ export type GRushAchievementIcon =
   | "sparkles"
   | (string & {});
 
-/** 作者が GameRush の Studio か `grush.json` で定めた実績と、このプレイヤーが解除したか。 */
+/** 作者が GameRush の Studio か `grush.json` で定めたトロフィーと、このプレイヤーが獲得したか。 */
 export type GRushAchievement = {
-  /** 実績の名前。 */
+  /** トロフィーの名前。 */
   key: string;
   /**
-   * プレイヤーの表示言語で選んだタイトル。隠し実績（`hidden`）は、このプレイヤーが解除するまで `null`。解除する前に題を
+   * プレイヤーの表示言語で選んだタイトル。隠しトロフィー（`hidden`）は、このプレイヤーが獲得するまで `null`。獲得する前に題を
    * 見せたいゲームは、自分で文言を持つ。
    */
   title: string | null;
-  /** タイトルと同じ言語の説明。作者が説明を書いていないときと、解除していない隠し実績では `null`。 */
+  /** タイトルと同じ言語の説明。作者が説明を書いていないときと、獲得していない隠しトロフィーでは `null`。 */
   description: string | null;
   icon: GRushAchievementIcon;
-  /** 解除するまで中身を伏せる実績か。 */
+  /** 獲得するまで中身を伏せるトロフィーか。 */
   hidden: boolean;
-  /** このプレイヤーが解除しているか。ゲストではいつも `false`。 */
+  /** このプレイヤーが獲得しているか。ゲストではいつも `false`。 */
   unlocked: boolean;
-  /** 初めて解除した時刻（UNIX 時刻のミリ秒）。解除していなければ `null`。 */
+  /** 初めて獲得した時刻（UNIX 時刻のミリ秒）。獲得していなければ `null`。 */
   unlockedAtMs: number | null;
 };
 
 /** `achievements.unlock` の結果。 */
 export type GRushAchievementUnlockResult = {
   /**
-   * この呼び出しで初めて解除したか。解除済みの実績では `false`。GameRush の解除のトーストは出ない面と見えない面が
-   * あるので、解除の演出はこの値を見てゲームの中で出す。
+   * この呼び出しで初めて獲得したか。獲得済みのトロフィーでは `false`。GameRush の獲得のトーストは出ない面と見えない面が
+   * あるので、獲得の演出はこの値を見てゲームの中で出す。
    */
   newlyUnlocked: boolean;
-  /** 解除した実績。隠し実績でもタイトルと説明が入る。 */
+  /** 獲得したトロフィー。隠しトロフィーでもタイトルと説明が入る。 */
   achievement: GRushAchievement;
 };
 
-/** モックに置く実績（`mock.config.achievements`）。`key` のほかは省ける。 */
+/** モックに置くトロフィー（`mock.config.achievements`）。`key` のほかは省ける。 */
 export type GRushMockAchievement = {
   key: string;
   /** 省くと `key`。 */
@@ -851,10 +851,10 @@ export type GRushMockConfig = {
    */
   shopPurchaseStatus: "purchased" | "pending" | "cancelled" | "redirecting";
   /**
-   * GameRush で定めた実績に見立てる並び。`achievements.list` はこの順に返し、`achievements.unlock` はここにある `key` と
+   * GameRush で定めたトロフィーに見立てる並び。`achievements.list` はこの順に返し、`achievements.unlock` はここにある `key` と
    * `grush.json` で宣言した `key` だけを受ける。`key` の形が合わないものと、前のものと同じ `key` のものは外す。
    * 自動で読んだ `grush.json` の同じ `key` はこちらを使い、`loadManifest` で同じ `key` を宣言すると、そちらの定義で
-   * 置き換わる。新しい `key` はこの並びの後ろに付く。解除の記録は
+   * 置き換わる。新しい `key` はこの並びの後ろに付く。獲得の記録は
    * モックが持ち、`reset()` で消える。既定は空。
    */
   achievements: GRushMockAchievement[];
@@ -876,18 +876,18 @@ export interface GRushMock {
     options?: Partial<Omit<GRushLeaderboardDefinition, "key">> & { enabled?: boolean },
   ): void;
   /**
-   * `grush.json` の中身（オブジェクトか JSON の文字列）でモックのランキングの枠と実績を宣言し、宣言した key を返す。
+   * `grush.json` の中身（オブジェクトか JSON の文字列）でモックのランキングの枠とトロフィーを宣言し、宣言した key を返す。
    * アップロードと同じ規則で読み、誤りは `invalidParams` で返す。報酬の画像は、パスの形だけを確かめる。同じ key を
-   * `defineLeaderboard` や `config.achievements` で置いてあっても、こちらの定義で置き換える。実績の文言は、モックの
-   * 言語、日本語、英語、GameRush の言語の並びの順で、書いてある最初の言語を選ぶ。実績の宣言は足していき、前に宣言して
-   * 今回書かなかった実績は残る。
+   * `defineLeaderboard` や `config.achievements` で置いてあっても、こちらの定義で置き換える。トロフィーの文言は、モックの
+   * 言語、日本語、英語、GameRush の言語の並びの順で、書いてある最初の言語を選ぶ。トロフィーの宣言は足していき、前に宣言して
+   * 今回書かなかったトロフィーは残る。
    * これを呼ぶと、ページの隣の `grush.json` は自動では読まない。v0.32.0 から。
    */
   loadManifest(
     manifest: GRushManifest | string,
   ): GRushResult<{ leaderboards: string[]; achievements: string[] }>;
   /**
-   * `loadManifest` と同じく宣言し、ランキングの枠の key だけを返す。v0.32.0 から実績も宣言する。
+   * `loadManifest` と同じく宣言し、ランキングの枠の key だけを返す。v0.32.0 からトロフィーも宣言する。
    */
   loadLeaderboards(manifest: GRushManifest | string): GRushResult<string[]>;
   addRival(
@@ -1008,30 +1008,30 @@ export interface GRushSdk {
   };
   achievements: {
     /**
-     * GameRush の Studio か `grush.json` で定めた実績（`key` はその名前。英小文字・数字・`_`・`-` の 32 文字まで）を、このプレイヤーに
-     * ついて解除する。何をしたら解除かはゲームが決め、GameRush は解除を記録する。
+     * GameRush の Studio か `grush.json` で定めたトロフィー（`key` はその名前。英小文字・数字・`_`・`-` の 32 文字まで）を、このプレイヤーに
+     * ついて獲得する。何をしたら獲得かはゲームが決め、GameRush は獲得を記録する。
      *
-     * 解除を受けるのは、プレイヤーがこのゲームをプレイしている間だけ。フィードでカードを眺めている間（閲覧中の
-     * プレビューの間と、プレイしてから閲覧へ戻った後を含む）は、解除済みの実績でも `unavailable`。起動した直後には
+     * 獲得を受けるのは、プレイヤーがこのゲームをプレイしている間だけ。フィードでカードを眺めている間（閲覧中の
+     * プレビューの間と、プレイしてから閲覧へ戻った後を含む）は、獲得済みのトロフィーでも `unavailable`。起動した直後には
      * 呼ばず、プレイ中に条件を満たしたときに呼ぶ。
      *
-     * 同じ実績は何度解除しても失敗にならない。初めて解除した呼び出しだけ `newlyUnlocked` が `true` で、解除済みの実績
-     * では `false` と初めて解除した時刻が返る。解除は 2 秒に 1 回より多く呼ぶと（続けて 5 回までは通る）`rateLimited`
-     * なので、解除済みかどうかをまとめて知りたいときは `list()` で読み、解除していない実績だけを、条件を満たした
+     * 同じトロフィーは何度獲得しても失敗にならない。初めて獲得した呼び出しだけ `newlyUnlocked` が `true` で、獲得済みのトロフィー
+     * では `false` と初めて獲得した時刻が返る。獲得は 2 秒に 1 回より多く呼ぶと（続けて 5 回までは通る）`rateLimited`
+     * なので、獲得済みかどうかをまとめて知りたいときは `list()` で読み、獲得していないトロフィーだけを、条件を満たした
      * ときに送る。
      *
-     * 初めて解除したとき、GameRush は解除のトースト（定めたタイトルと絵柄。ゲームからは渡せない）を出す。
-     * 埋め込みでは出ず、GameRush のアプリの一部では見えないことがある。解除の演出は GameRush のトーストだけに頼らず、
+     * 初めて獲得したとき、GameRush は獲得のトースト（定めたタイトルと絵柄。ゲームからは渡せない）を出す。
+     * 埋め込みでは出ず、GameRush のアプリの一部では見えないことがある。獲得の演出は GameRush のトーストだけに頼らず、
      * `newlyUnlocked` を見てゲームの中で出す。
      *
      * ゲストは `signInRequired`、定めていないか無効にした `key` は `achievementNotFound`、形の合わない `key` は
-     * `invalidParams`、GameRush が解除を記録できないときは `unavailable`、`protocolVersion` 19 未満の GameRush と
+     * `invalidParams`、GameRush が獲得を記録できないときは `unavailable`、`protocolVersion` 19 未満の GameRush と
      * GameRush の外では `unsupported`。
      */
     unlock(key: string): Promise<GRushResult<GRushAchievementUnlockResult>>;
     /**
-     * 定めた有効な実績を、Studio の並びの順で返す（`grush.json` で新しく足した実績は後ろに付く）。それぞれ、このプレイヤーが解除したか（`unlocked`）と、初めて
-     * 解除した時刻（`unlockedAtMs`）を持つ。ゲストにも返り、どれも `unlocked` が `false`。フィードでカードを眺めて
+     * 定めた有効なトロフィーを、Studio の並びの順で返す（`grush.json` で新しく足したトロフィーは後ろに付く）。それぞれ、このプレイヤーが獲得したか（`unlocked`）と、初めて
+     * 獲得した時刻（`unlockedAtMs`）を持つ。ゲストにも返り、どれも `unlocked` が `false`。フィードでカードを眺めて
      * いる間も読める。5 秒に 1 回より多く呼ぶと（続けて 2 回までは通る）`rateLimited`、`protocolVersion` 19 未満の
      * GameRush と GameRush の外では `unsupported`。
      */
