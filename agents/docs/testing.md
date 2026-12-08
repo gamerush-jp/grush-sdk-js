@@ -17,7 +17,7 @@ WebGL / Web 書き出し以外では、SDK は自動的にモックへ落ちま�
 | 2人目の peer | `GRushMock.AddPeer(name)` | `GRush.mock_add_peer(name)` | `GRush.mock.addPeer(name)` |
 | 部屋のエラー | `GRushMock.RaiseRoomError(code, message)` | `GRush.mock_raise_room_error(code, message)` | `GRush.mock.raiseRoomError(code, message)` |
 | ランキングの枠 | `GRushMockLeaderboards.Define(key, title, …)` | `GRushMockLeaderboards.define(key, title, …)` | `GRush.mock.defineLeaderboard(key, { … })` |
-| ランキングの枠を grush.json の中身で宣言（[ランキング](leaderboards.md#leaderboards)） | `GRushMockLeaderboards.LoadManifest(json)` | `GRushMockLeaderboards.load_manifest(json_text)` | `GRush.mock.loadLeaderboards(manifest)` |
+| ランキングの枠を grush.json の中身で宣言（[ランキング](leaderboards.md#leaderboards)）。JavaScript は実績も宣言する（[実績](achievements.md#achievements)） | `GRushMockLeaderboards.LoadManifest(json)` | `GRushMockLeaderboards.load_manifest(json_text)` | `GRush.mock.loadManifest(manifest)` |
 | ランキングの他プレイヤー | `GRushMockLeaderboards.AddRival(key, name, value)` | `GRushMockLeaderboards.add_rival(key, name, value)` | `GRush.mock.addRival(key, name, value)` |
 | 他プレイヤーの公開状態 | `GRushMockPlayerStates.Define(id, json, hidden)` | `GRushMockPlayerStates.define(id, payload, hidden)` | `GRush.mock.definePlayerState(id, payload, { hidden })` |
 | rating 付きの公開状態（相手探し） | `GRushMockPlayerStates.Define(id, json, hidden, rating)` | `GRushMockPlayerStates.define(id, payload, hidden, rating)` | `GRush.mock.definePlayerState(id, payload, { rating })` |

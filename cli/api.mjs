@@ -65,6 +65,18 @@ const CODE_MESSAGES = {
     "スコアが投稿済みのランキング「{key}」の並び順・値の型・集約・期間は変えられません。新しいキーで定義してください。",
   "build.leaderboardManifestLimit":
     "grush.json の定義を足すと、1つのゲームのランキングの上限（{limit} 個）を超えます。",
+  "build.achievementManifestInvalidField": "grush.json の実績の値が正しくありません: {field}",
+  "build.achievementManifestUnknownField": "grush.json の実績に知らない項目があります: {field}",
+  "build.achievementManifestTooMany": "grush.json の実績は {limit} 個までです。",
+  "build.achievementManifestDuplicateKey": "grush.json で実績のキーが重複しています: {key}",
+  "build.achievementManifestLimit":
+    "grush.json の定義を足すと、1つのゲームの実績の上限（{limit} 個）を超えます。",
+  "build.achievementImageMissing": "実績の報酬の画像がビルドにありません: {path}",
+  "build.achievementImageCompressed": "実績の報酬の画像は圧縮せずに含めてください: {path}",
+  "build.achievementImageTooLarge": "実績の報酬の画像が大きすぎます（{maxKb}KB まで）: {path}",
+  "build.achievementImageInvalid": "実績の報酬の画像は GIF か WebP にしてください: {path}",
+  "build.achievementImageSize":
+    "実績の報酬の画像は {width}×{height} ピクセルにしてください: {path}",
   "post.banned": "このアカウントは運営により利用を停止されているため、投稿できません。",
   "title.required": "タイトルを入力してください。",
   "title.tooManyHashtags": "ハッシュタグはタイトルと説明を合わせて {max} 個までです。",

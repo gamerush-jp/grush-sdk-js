@@ -123,7 +123,7 @@ const near = await GRush.leaderboards.aroundMe("high_score", { range: 5 });
 | `minValue` / `maxValue` | 任意 | 数値。両方そろえて書き、`minValue` を小さくします。省くと値域なしで、その枠は投稿を受けません |
 | `enabled` | 任意 | 省くと `true`。`false` で停止します |
 
-最上位に書けるのは `leaderboards` と `$schema` だけです。知らない項目・重複した `key`・21 個以上の定義・64KB を超えるファイルは、綴りの誤りを見逃さないよう拒みます。Studio はアップロードの前に同じ規則で確かめます。
+最上位に書けるのは `leaderboards` と、実績の定義の `achievements`（[実績](achievements.md#achievements)）と、`$schema` だけです。知らない項目・重複した `key`・21 個以上の定義・64KB を超えるファイルは、綴りの誤りを見逃さないよう拒みます。Studio はアップロードの前に同じ規則で確かめます。
 
 反映は `key` ごとで、同じ内容なら何も書きません。`grush.json` に書かなかった `key` の枠は、消えも止まりもしません。止めるときは `"enabled": false` と書きます。消すときは、Studio の画面か API で行ってください。`grush.json` に書いた `key` の枠の `title`・値域・`enabled` は、Studio の画面や API で変えても、`grush.json` を含むビルドを次に上げたときにファイルの値へ戻ります。
 
@@ -137,9 +137,9 @@ const near = await GRush.leaderboards.aroundMe("high_score", { range: 5 });
 | Godot | `res://grush.json` | Web で書き出すと、SDK の書き出しプラグインが `index.html` の隣へ写します。ファイルが無いのに書き出し先に `grush.json` が残っていれば、消さずに警告を出します。`.pck` の中のファイルは読みません |
 | JavaScript | `index.html` の隣の `grush.json` | そのままアップロードします |
 
-エディタとローカルのモックも同じ `grush.json` を読み、最初のランキングの呼び出しの前にその枠を宣言します。JavaScript 版が読むのはローカルサーバから開いたときだけで、3 秒以内に読めなければ読まなかったものとして扱います。`file://` では `GRush.mock.loadLeaderboards(manifest)` に中身を渡してください。中身を渡すときは Unity が `GRushMockLeaderboards.LoadManifest(json)`、Godot が `GRushMockLeaderboards.load_manifest(json_text)` で、どれも読むのはアップロードと同じ規則です。
+エディタとローカルのモックも同じ `grush.json` を読み、最初のランキングの呼び出しの前にその枠を宣言します。JavaScript 版が読むのはローカルサーバから開いたときだけで、3 秒以内に読めなければ読まなかったものとして扱います。`file://` では `GRush.mock.loadManifest(manifest)`（JavaScript `v0.32.0` から。それより前は `GRush.mock.loadLeaderboards(manifest)`）に中身を渡してください。中身を渡すときは Unity が `GRushMockLeaderboards.LoadManifest(json)`、Godot が `GRushMockLeaderboards.load_manifest(json_text)` で、どれも読むのはアップロードと同じ規則です。
 
-モックは書式の誤りをアップロードと同じ文言で警告し、その中身を使いません。中身を渡したときの誤りは、`LoadManifest` / `load_manifest` / `loadLeaderboards` が `InvalidParams` で返します。`enabled: false` の枠は一覧に出ず、投稿と取得は宣言していない `key` と同じ失敗（`InvalidParams`）です。`grush.json` で `minValue` / `maxValue` を書かなかった枠は、GameRush と同じく投稿を受けません。`period` が `daily` / `weekly` / `monthly` の枠は GameRush と同じ期間キー（UTC）を返し、期間が変わると空からやり直します。ファイルを自動で読むときは、同じ `key` を `Define` / `define` / `defineLeaderboard` で宣言してあればそちらを使います。`LoadManifest` / `load_manifest` / `loadLeaderboards` に渡した定義は、それらの宣言を置き換えます。
+モックは書式の誤りをアップロードと同じ文言で警告し、その中身を使いません。中身を渡したときの誤りは、`LoadManifest` / `load_manifest` / `loadManifest` が `InvalidParams` で返します。`enabled: false` の枠は一覧に出ず、投稿と取得は宣言していない `key` と同じ失敗（`InvalidParams`）です。`grush.json` で `minValue` / `maxValue` を書かなかった枠は、GameRush と同じく投稿を受けません。`period` が `daily` / `weekly` / `monthly` の枠は GameRush と同じ期間キー（UTC）を返し、期間が変わると空からやり直します。ファイルを自動で読むときは、同じ `key` を `Define` / `define` / `defineLeaderboard` で宣言してあればそちらを使います。`LoadManifest` / `load_manifest` / `loadManifest` に渡した定義は、それらの宣言を置き換えます。
 
 ### 集約が sum のランキングを再送するときは識別子を渡す
 

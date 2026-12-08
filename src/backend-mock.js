@@ -2,7 +2,7 @@ import { sanitizeAnalyticsEvent } from "./analytics-rules.js";
 import { gameJsonError } from "./game-json.js";
 import { createMockAchievements } from "./mock-achievements.js";
 import { createMockLeaderboards } from "./mock-leaderboards.js";
-import { MANIFEST_PATH, parseLeaderboardManifest } from "./mock-manifest.js";
+import { achievementLocaleOf, MANIFEST_PATH, parseManifest } from "./mock-manifest.js";
 import { createMockNet } from "./mock-net.js";
 import { createMockShop } from "./mock-shop.js";
 import { MOCK_RIVALS, createMockSocial } from "./mock-social.js";
@@ -350,14 +350,18 @@ export function createMockBackend(config) {
 
   const net = createMockNet(config, localPeerWire);
   const shop = createMockShop({ config });
-  const achievements = createMockAchievements({ config });
+  const achievements = createMockAchievements({
+    config,
+    locale: () => achievementLocaleOf(mockLocale(config).locale),
+  });
   const leaderboards = createMockLeaderboards(() => {
     const { index: _index, ...identity } = localPeerWire(-1);
     return { ...identity, isGuest: !config.signedIn };
   });
 
-  // grush.json next to the page is read once, before the first leaderboard call. loadLeaderboards and
-  // reset bump the generation so a read still in flight does not apply over them.
+  // grush.json next to the page is read once, before the first leaderboard or achievement call.
+  // loadManifest, loadLeaderboards and reset bump the generation so a read still in flight does not apply
+  // over them.
   let manifestRead = null;
   let manifestGeneration = 0;
 
@@ -402,12 +406,13 @@ export function createMockBackend(config) {
       clearTimeout(timer);
     }
     if (generation !== manifestGeneration) return;
-    const parsed = parseLeaderboardManifest(bytes);
+    const parsed = parseManifest(bytes);
     if (!parsed.ok) {
       globalThis.console?.warn?.(`[GRush mock] ${parsed.error}`);
       return;
     }
     leaderboards.load(parsed.leaderboards, true);
+    achievements.load(parsed.achievements, true);
   }
 
   function manifestReady() {
@@ -415,12 +420,21 @@ export function createMockBackend(config) {
     return manifestRead;
   }
 
-  function loadLeaderboards(manifest) {
+  function loadManifest(manifest) {
     manifestGeneration += 1;
     manifestRead = Promise.resolve();
-    const parsed = parseLeaderboardManifest(manifest);
+    const parsed = parseManifest(manifest);
     if (!parsed.ok) return invalid(parsed.error);
-    return ok(leaderboards.load(parsed.leaderboards, false));
+    return ok({
+      leaderboards: leaderboards.load(parsed.leaderboards, false),
+      achievements: achievements.load(parsed.achievements, false),
+    });
+  }
+
+  // Kept for games written before loadManifest: it declares the achievements too.
+  function loadLeaderboards(manifest) {
+    const loaded = loadManifest(manifest);
+    return loaded.ok ? ok(loaded.value.leaderboards) : loaded;
   }
 
   function requestProfile() {
@@ -751,6 +765,7 @@ export function createMockBackend(config) {
     config,
     defineLeaderboard: (key, options) => leaderboards.define(key, options),
     loadLeaderboards,
+    loadManifest,
     addRival: (key, displayName, value, options) =>
       leaderboards.addRival(key, displayName, value, options),
     definePlayerState: (pseudoId, payload, options) =>
@@ -810,7 +825,9 @@ export function createMockBackend(config) {
     async call(method, params = {}) {
       const handler = handlers[method];
       if (!handler) return failure(CODES.unsupported, `The mock does not implement ${method}.`);
-      if (method.startsWith("leaderboard.")) await manifestReady();
+      if (method.startsWith("leaderboard.") || method.startsWith("achievements.")) {
+        await manifestReady();
+      }
       await new Promise((resolve) => setTimeout(resolve, 0));
       try {
         return snapshot(handler(params ?? {}));

@@ -359,6 +359,41 @@ async function useSdk(): Promise<void> {
   const keys: string[] = manifest.ok ? manifest.value : [];
   void keys;
   local.mock.loadLeaderboards("{}");
+  const declared = local.mock.loadManifest({
+    achievements: [
+      {
+        key: "first_clear",
+        texts: { ja: { title: "初クリア", description: null }, "zh-Hant": { title: "首次通關" } },
+        icon: "flag",
+        hidden: false,
+        reward: { kind: "frame", image: "decorations/frame.gif" },
+      },
+      { key: "boss", texts: { en: { title: "Boss" } }, icon: "crown", reward: { kind: "badge" } },
+    ],
+  });
+  const declaredKeys: { leaderboards: string[]; achievements: string[] } | null = declared.ok
+    ? declared.value
+    : null;
+  void declaredKeys;
+  local.mock.loadManifest("{}");
+  local.mock.loadManifest({
+    achievements: [
+      // @ts-expect-error a frame reward names its image.
+      { key: "a", texts: {}, icon: "star", reward: { kind: "frame" } },
+    ],
+  });
+  local.mock.loadManifest({
+    achievements: [
+      // @ts-expect-error a preset is not a grush.json reward.
+      { key: "a", texts: {}, icon: "star", reward: { kind: "frame", preset: "dusk" } },
+    ],
+  });
+  local.mock.loadManifest({
+    achievements: [
+      // @ts-expect-error texts are keyed by GameRush's languages.
+      { key: "a", texts: { fr: { title: "Bravo" } }, icon: "star" },
+    ],
+  });
   local.mock.config.unreliableDropRate = 0.2;
   window.GRush.configure({ backend: "auto" });
 }

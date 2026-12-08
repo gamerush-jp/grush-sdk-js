@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
 
-import { parseLeaderboardManifest } from "../src/mock-manifest.js";
+import { parseLeaderboardManifest, parseManifest } from "../src/mock-manifest.js";
 import { createGRush } from "../src/sdk.js";
 
 const HIGH_SCORE = {
@@ -368,4 +368,222 @@ test("a grush.json that is not UTF-8 is reported like on upload", async () => {
   serve({ "/grush.json": new Uint8Array([...encoded.slice(0, 20), 0xc3, ...encoded.slice(20)]) });
   assert.deepEqual((await sdk.leaderboards.list()).value, []);
   assert.deepEqual(warnings, ["[GRush mock] grush.json can't be read as a JSON object."]);
+});
+
+const FIRST_CLEAR = {
+  key: "first_clear",
+  texts: {
+    ja: { title: "初クリア", description: "ステージ1をクリア" },
+    en: { title: "First clear" },
+  },
+  icon: "flag",
+  reward: { kind: "frame", image: "decorations/frame.gif" },
+};
+
+test("the manifest parser reads achievements with the upload rules", () => {
+  assert.deepEqual(parseManifest({ achievements: [FIRST_CLEAR] }), {
+    ok: true,
+    leaderboards: [],
+    achievements: [{ ...FIRST_CLEAR, hidden: false }],
+  });
+  assert.deepEqual(
+    parseManifest({ achievements: [{ key: "a", texts: { en: { title: "A" } }, icon: "star" }] })
+      .achievements[0].reward,
+    { kind: "none" },
+  );
+  // The leaderboard parser lets the achievements through, as GameRush does.
+  assert.deepEqual(parseLeaderboardManifest({ achievements: [{ key: 5 }] }), {
+    ok: true,
+    leaderboards: [],
+  });
+
+  const error = (source) => parseManifest(source).error;
+  const invalid = (patch) => error({ achievements: [{ ...FIRST_CLEAR, ...patch }] });
+  // The leaderboards are read first.
+  assert.equal(
+    error({ leaderboards: [{ key: "x" }], achievements: 5 }),
+    "grush.json has an invalid value: leaderboards[0].title",
+  );
+  assert.equal(
+    error({ achievements: {} }),
+    "grush.json has an invalid achievement value: achievements",
+  );
+  assert.equal(
+    error({
+      achievements: Array.from({ length: 51 }, (_, i) => ({ ...FIRST_CLEAR, key: `a${i}` })),
+    }),
+    "grush.json can declare up to 50 achievements.",
+  );
+  assert.equal(
+    error({ achievements: [FIRST_CLEAR, FIRST_CLEAR] }),
+    "grush.json declares the achievement key more than once: first_clear",
+  );
+  assert.equal(
+    invalid({ enabled: true }),
+    "grush.json has an unknown achievement field: achievements[0].enabled",
+  );
+  assert.equal(
+    invalid({ key: "First" }),
+    "grush.json has an invalid achievement value: achievements[0].key",
+  );
+  assert.equal(
+    invalid({ texts: { de: { title: "x" } } }),
+    "grush.json has an invalid achievement value: achievements[0].texts",
+  );
+  assert.equal(
+    invalid({ texts: { ja: { description: "説明だけ" } } }),
+    "grush.json has an invalid achievement value: achievements[0].texts",
+  );
+  assert.equal(
+    invalid({ texts: { ja: { title: "あ".repeat(61) } } }),
+    "grush.json has an invalid achievement value: achievements[0].texts",
+  );
+  assert.equal(
+    invalid({ texts: { ja: { title: " ​ " } } }),
+    "grush.json has an invalid achievement value: achievements[0].texts",
+  );
+  assert.equal(
+    invalid({ icon: "cup" }),
+    "grush.json has an invalid achievement value: achievements[0].icon",
+  );
+  assert.equal(
+    invalid({ hidden: "no" }),
+    "grush.json has an invalid achievement value: achievements[0].hidden",
+  );
+  assert.equal(
+    invalid({ reward: { kind: "name_style", image: "a.gif" } }),
+    "grush.json has an invalid achievement value: achievements[0].reward.kind",
+  );
+  assert.equal(
+    invalid({ reward: { kind: "badge", image: "a.gif" } }),
+    "grush.json has an invalid achievement value: achievements[0].reward.image",
+  );
+  assert.equal(
+    invalid({ reward: { kind: "frame", preset: "gold" } }),
+    "grush.json has an unknown achievement field: achievements[0].reward.preset",
+  );
+  for (const image of ["a.png", "../a.gif", "./a.gif", "", "grush.json"]) {
+    assert.equal(
+      invalid({ reward: { kind: "background", image } }),
+      "grush.json has an invalid achievement value: achievements[0].reward.image",
+      image,
+    );
+  }
+  assert.deepEqual(
+    parseManifest({
+      achievements: [{ ...FIRST_CLEAR, reward: { kind: "background", image: "\\img\\b.WEBP" } }],
+    }).achievements[0].reward,
+    { kind: "background", image: "img/b.WEBP" },
+  );
+});
+
+test("loadManifest declares achievements in the mock's language and replaces config.achievements", async () => {
+  sdk.mock.config.locale = "en-US";
+  sdk.mock.config.achievements = [
+    { key: "first_clear", title: "Old" },
+    { key: "mine", title: "Mine" },
+  ];
+  const loaded = sdk.mock.loadManifest({
+    leaderboards: [HIGH_SCORE],
+    achievements: [
+      FIRST_CLEAR,
+      { key: "boss", texts: { ko: { title: "보스" } }, icon: "crown", hidden: true },
+    ],
+  });
+  assert.deepEqual(loaded.value, {
+    leaderboards: ["high_score"],
+    achievements: ["first_clear", "boss"],
+  });
+  const list = (await sdk.achievements.list()).value;
+  assert.deepEqual(
+    list.map((item) => [item.key, item.title, item.description, item.icon, item.hidden]),
+    [
+      ["first_clear", "First clear", null, "flag", false],
+      ["mine", "Mine", null, "trophy", false],
+      ["boss", null, null, "crown", true],
+    ],
+  );
+  const unlocked = await sdk.achievements.unlock("boss");
+  assert.equal(unlocked.value.achievement.title, "보스");
+
+  sdk.mock.config.locale = "ja";
+  assert.equal((await sdk.achievements.list()).value[0].description, "ステージ1をクリア");
+
+  // Declarations add up like GameRush, which keeps the achievements a later grush.json leaves out.
+  assert.deepEqual(
+    sdk.mock.loadLeaderboards({
+      achievements: [{ key: "boss", texts: { ja: { title: "大ボス" } }, icon: "crown" }],
+    }).value,
+    [],
+  );
+  assert.deepEqual(
+    (await sdk.achievements.list()).value.map((item) => [item.key, item.title]),
+    [
+      ["first_clear", "初クリア"],
+      ["mine", "Mine"],
+      ["boss", "大ボス"],
+    ],
+  );
+  assert.equal(sdk.mock.loadManifest({ achievements: [{ key: "x" }] }).code, "invalidParams");
+});
+
+test("the mock picks achievement texts in GameRush's language order", async () => {
+  const texts = { th: { title: "ไทย" }, ko: { title: "한국어" } };
+  sdk.mock.loadManifest({ achievements: [{ key: "a", texts, icon: "star" }] });
+  const titleIn = async (locale) => {
+    sdk.mock.config.locale = locale;
+    return (await sdk.achievements.list()).value[0].title;
+  };
+  // Neither ja nor en: the first language in GameRush's order wins, not the first one written.
+  assert.equal(await titleIn("vi"), "한국어");
+  assert.equal(await titleIn("th-TH"), "ไทย");
+  assert.equal(await titleIn("kr"), "한국어");
+  sdk.mock.loadManifest({
+    achievements: [
+      {
+        key: "a",
+        texts: { "zh-Hant": { title: "繁體" }, "zh-Hans": { title: "简体" } },
+        icon: "star",
+      },
+    ],
+  });
+  assert.equal(await titleIn("zh-TW"), "繁體");
+  assert.equal(await titleIn("zh-HK"), "繁體");
+  assert.equal(await titleIn("zh"), "简体");
+});
+
+test("the mock reads the achievements of grush.json next to the page before the first achievement call", async () => {
+  globalThis.location = {
+    protocol: "http:",
+    hostname: "localhost",
+    href: "http://localhost:8080/game/index.html",
+  };
+  sdk.mock.config.locale = "ja";
+  sdk.mock.config.achievements = [{ key: "first_clear", title: "テストの題" }];
+  const requested = serve({
+    "/game/grush.json": JSON.stringify({
+      achievements: [FIRST_CLEAR, { key: "boss", texts: { ja: { title: "ボス" } }, icon: "crown" }],
+    }),
+  });
+
+  const unlocked = await sdk.achievements.unlock("boss");
+  assert.equal(unlocked.ok, true);
+  // What the test code put in config.achievements stays.
+  assert.deepEqual(
+    (await sdk.achievements.list()).value.map((item) => [item.key, item.title]),
+    [
+      ["first_clear", "テストの題"],
+      ["boss", "ボス"],
+    ],
+  );
+  assert.deepEqual(requested, ["http://localhost:8080/game/grush.json"]);
+  assert.deepEqual(warnings, []);
+
+  sdk.mock.reset();
+  serve({ "/grush.json": JSON.stringify({ achievements: [{ ...FIRST_CLEAR, icon: "cup" }] }) });
+  globalThis.location = { protocol: "http:", hostname: "localhost", href: "http://localhost/" };
+  assert.deepEqual((await sdk.achievements.list()).value, []);
+  assert.deepEqual(warnings, [
+    "[GRush mock] grush.json has an invalid achievement value: achievements[0].icon",
+  ]);
 });

@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { after, describe, test } from "node:test";
 import { deflateRawSync } from "node:zlib";
-import { canonicalOrigin } from "../cli/api.mjs";
+import { canonicalOrigin, messageForCode } from "../cli/api.mjs";
 import { credentialsPath, loadCredentials, saveCredentials } from "../cli/credentials.mjs";
 import {
   LOGIN_SCOPES,
@@ -588,6 +588,11 @@ async function startFakeGameRush() {
         leaderboards: {
           failed: [{ key: "score", code: "build.leaderboardManifestSemanticsLocked" }],
         },
+        achievements: {
+          applied: ["first_clear"],
+          unchanged: [],
+          failed: [{ key: "boss", code: "build.achievementManifestLimit" }],
+        },
       });
     }
     json(404, { error: "Not found" });
@@ -707,6 +712,8 @@ describe("通しの流れ（偽の GameRush）", () => {
       assert.match(text, new RegExp(`${fake.origin}/studio/games/${fake.state.gameId}`));
       assert.doesNotMatch(text, /example\.test/);
       assert.match(text, /スコアが投稿済み/);
+      assert.match(text, /grush\.json の実績の定義のうち次のものは書けませんでした/);
+      assert.match(text, /・boss: 1つのゲームの実績の上限を超えます/);
 
       // 既存のゲームへ、フォルダから。送り済みのファイルの 412 は成功に扱う。
       out.length = 0;
@@ -786,4 +793,41 @@ describe("通しの流れ（偽の GameRush）", () => {
       fake.server.close();
     }
   });
+});
+
+test("the upload's grush.json achievement errors read in Japanese", () => {
+  assert.equal(
+    messageForCode("build.achievementManifestDuplicateKey", { key: "boss" }),
+    "grush.json で実績のキーが重複しています: boss",
+  );
+  assert.equal(
+    messageForCode("build.achievementImageSize", { width: 512, height: 512, path: "f.gif" }),
+    "実績の報酬の画像は 512×512 ピクセルにしてください: f.gif",
+  );
+  // Every code the upload can answer for grush.json's achievements, with the params GameRush sends.
+  const params = {
+    field: "achievements[0].icon",
+    limit: 50,
+    key: "boss",
+    path: "f.gif",
+    maxKb: 1024,
+    width: 512,
+    height: 512,
+  };
+  for (const code of [
+    "build.achievementManifestInvalidField",
+    "build.achievementManifestUnknownField",
+    "build.achievementManifestTooMany",
+    "build.achievementManifestDuplicateKey",
+    "build.achievementManifestLimit",
+    "build.achievementImageMissing",
+    "build.achievementImageCompressed",
+    "build.achievementImageTooLarge",
+    "build.achievementImageInvalid",
+    "build.achievementImageSize",
+  ]) {
+    const message = messageForCode(code, params);
+    assert.equal(typeof message, "string", code);
+    assert.doesNotMatch(message, /[{}]/, code);
+  }
 });

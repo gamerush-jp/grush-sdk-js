@@ -1,4 +1,4 @@
-/*! GameRush SDK for JavaScript v0.31.0
+/*! GameRush SDK for JavaScript v0.32.0
  * Docs: https://gamerush.jp/sdk
  * Source: https://github.com/gamerush-jp/grush-sdk-js
  * Issues: https://github.com/gamerush-jp/grush-sdk-js/issues
@@ -189,128 +189,6 @@
     return HAS_LONE_SURROGATE.test(value) ? "Operation ID must not contain lone surrogates." : null;
   }
 
-  // src/result.js
-  var CODES = Object.freeze({
-    unsupported: "unsupported",
-    unavailable: "unavailable",
-    timeout: "timeout",
-    rateLimited: "rateLimited",
-    signInRequired: "signInRequired",
-    consentDeclined: "consentDeclined",
-    invalidParams: "invalidParams",
-    conflict: "conflict",
-    previewRequired: "previewRequired",
-    notificationNotFound: "notificationNotFound",
-    achievementNotFound: "achievementNotFound",
-    internal: "internal"
-  });
-  var PASS_THROUGH_CODES = new Set(Object.values(CODES));
-  function ok(value) {
-    return { ok: true, value, code: "", message: "" };
-  }
-  function failure(code, message) {
-    return { ok: false, value: null, code, message };
-  }
-  function unsupported() {
-    return failure(CODES.unsupported, "GameRush GameAPI is not available here.");
-  }
-  function failureFromError(error) {
-    const rawCode = error && typeof error.code === "string" ? error.code : "";
-    const code = rawCode === "unsupportedMethod" ? CODES.unsupported : PASS_THROUGH_CODES.has(rawCode) ? rawCode : CODES.internal;
-    const result = failure(code, messageOf(error, "GameRush API call failed."));
-    if (error && typeof error.retryAfterMs === "number") result.retryAfterMs = error.retryAfterMs;
-    return result;
-  }
-  var CLOUD_SAVE_STATUS_CODES = /* @__PURE__ */ new Map([
-    [0, CODES.unavailable],
-    [400, CODES.invalidParams],
-    [401, CODES.signInRequired],
-    [409, CODES.conflict],
-    [413, CODES.invalidParams],
-    [429, CODES.rateLimited]
-  ]);
-  function failureFromCloudSaveError(error) {
-    const status = error && typeof error.status === "number" ? error.status : null;
-    const message = messageOf(error, "Cloud save failed.");
-    if (status === null) {
-      if (/timed out/i.test(message)) return failure(CODES.timeout, message);
-      if (/only available inside GameRush|frame was destroyed/i.test(message)) {
-        return failure(CODES.unavailable, message);
-      }
-      return failure(CODES.invalidParams, message);
-    }
-    if (status === 409 && /owner mismatch/i.test(message)) return failure(CODES.internal, message);
-    return failure(CLOUD_SAVE_STATUS_CODES.get(status) ?? CODES.internal, message);
-  }
-  function messageOf(error, fallback) {
-    return error && typeof error.message === "string" && error.message ? error.message : fallback;
-  }
-
-  // src/mock-achievements.js
-  var KEY = /^[a-z0-9][a-z0-9_-]{0,31}$/;
-  var DEFAULT_ICON = "trophy";
-  var textOr = (value, fallback) => typeof value === "string" && value ? value : fallback;
-  function definitionsOf(config) {
-    const list = Array.isArray(config.achievements) ? config.achievements : [];
-    const seen = /* @__PURE__ */ new Set();
-    const definitions = [];
-    for (const entry of list) {
-      if (!entry || typeof entry !== "object") continue;
-      if (typeof entry.key !== "string" || !KEY.test(entry.key) || seen.has(entry.key)) continue;
-      seen.add(entry.key);
-      definitions.push({
-        key: entry.key,
-        // GameRush always has a title. The key stands in for one the mock was not given.
-        title: textOr(entry.title, entry.key),
-        description: textOr(entry.description, null),
-        icon: textOr(entry.icon, DEFAULT_ICON),
-        hidden: entry.hidden === true
-      });
-    }
-    return definitions;
-  }
-  function createMockAchievements({ config, now = () => Date.now() }) {
-    const unlockedAt = /* @__PURE__ */ new Map();
-    function wire(definition) {
-      const at = config.signedIn ? unlockedAt.get(definition.key) ?? null : null;
-      const concealed = definition.hidden && at === null;
-      return {
-        key: definition.key,
-        title: concealed ? null : definition.title,
-        description: concealed ? null : definition.description,
-        icon: definition.icon,
-        hidden: definition.hidden,
-        unlocked: at !== null,
-        unlockedAtMs: at
-      };
-    }
-    function unlock({ key }) {
-      if (typeof key !== "string" || !KEY.test(key)) {
-        return failure(
-          CODES.invalidParams,
-          "key must be an achievement key defined in the GameRush Studio."
-        );
-      }
-      if (!config.signedIn) {
-        return failure(CODES.signInRequired, "Sign-in is required to unlock achievements.");
-      }
-      const definition = definitionsOf(config).find((entry) => entry.key === key);
-      if (!definition) {
-        return failure(CODES.achievementNotFound, `No achievement is defined for key "${key}".`);
-      }
-      const newlyUnlocked = !unlockedAt.has(key);
-      if (newlyUnlocked) unlockedAt.set(key, now());
-      return ok({ newlyUnlocked, achievement: wire(definition) });
-    }
-    const list = () => ok({ achievements: definitionsOf(config).map(wire) });
-    return {
-      handlers: { unlock, list },
-      reset() {
-        unlockedAt.clear();
-      }
-    };
-  }
-
   // src/mock-manifest.js
   var MANIFEST_PATH = "grush.json";
   var MAX_BYTES = 64 * 1024;
@@ -322,7 +200,7 @@
   }
   var LINE_BREAKING_OR_CONTROL2 = /[\p{Cc}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]+/gu;
   var LONE_SURROGATE2 = /\p{Cs}/gu;
-  var TOP_LEVEL_FIELDS = /* @__PURE__ */ new Set(["$schema", "leaderboards"]);
+  var TOP_LEVEL_FIELDS = /* @__PURE__ */ new Set(["$schema", "leaderboards", "achievements"]);
   var ENTRY_FIELDS = /* @__PURE__ */ new Set([
     "key",
     "title",
@@ -410,6 +288,170 @@
       }
     };
   }
+  var MAX_ACHIEVEMENTS = 50;
+  var MAX_ACHIEVEMENT_TITLE_LENGTH = 60;
+  var MAX_ACHIEVEMENT_DESCRIPTION_LENGTH = 200;
+  var ACHIEVEMENT_KEY_PATTERN = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+  var ACHIEVEMENT_ICONS = [
+    "trophy",
+    "medal",
+    "star",
+    "crown",
+    "flag",
+    "flame",
+    "bolt",
+    "gem",
+    "shield",
+    "target",
+    "rocket",
+    "heart",
+    "puzzle",
+    "key",
+    "clock",
+    "sparkles"
+  ];
+  var ACHIEVEMENT_LOCALES = [
+    "ja",
+    "en",
+    "ko",
+    "zh-Hans",
+    "zh-Hant",
+    "id",
+    "fil",
+    "vi",
+    "th"
+  ];
+  var LOCALE_ALIASES = /* @__PURE__ */ new Map([
+    ["kr", "ko"],
+    ["kr-kr", "ko"]
+  ]);
+  var PRIMARY_LANGUAGE_ALIASES = /* @__PURE__ */ new Map([
+    ["in", "id"],
+    ["tl", "fil"]
+  ]);
+  function achievementLocaleOf(value) {
+    if (typeof value !== "string") return null;
+    const tag = value.trim().toLowerCase().replaceAll("_", "-");
+    const alias = LOCALE_ALIASES.get(tag);
+    if (alias) return alias;
+    const [primary = "", ...subtags] = tag.split("-");
+    if (primary === "zh") {
+      if (subtags.includes("hant")) return "zh-Hant";
+      if (subtags.includes("hans")) return "zh-Hans";
+      return subtags.some((subtag) => ["tw", "hk", "mo"].includes(subtag)) ? "zh-Hant" : "zh-Hans";
+    }
+    const aliased = PRIMARY_LANGUAGE_ALIASES.get(primary);
+    if (aliased) return aliased;
+    return ACHIEVEMENT_LOCALES.includes(primary) ? primary : null;
+  }
+  var ACHIEVEMENT_FIELDS = /* @__PURE__ */ new Set(["key", "texts", "icon", "hidden", "reward"]);
+  var REWARD_FIELDS = /* @__PURE__ */ new Set(["kind", "image"]);
+  var VISIBLY_BLANK2 = /^[\s\p{Z}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u115F\u1160\u3164\uFFA0\u2800]*$/u;
+  function invalidAchievementField(field) {
+    return { ok: false, error: `${MANIFEST_PATH} has an invalid achievement value: ${field}` };
+  }
+  function unknownAchievementField(field) {
+    return { ok: false, error: `${MANIFEST_PATH} has an unknown achievement field: ${field}` };
+  }
+  function achievementLine(raw) {
+    if (raw === null || raw === void 0) return "";
+    if (typeof raw !== "string") return null;
+    const text2 = raw.replace(LONE_SURROGATE2, "").replace(LINE_BREAKING_OR_CONTROL2, " ").trim();
+    return VISIBLY_BLANK2.test(text2) ? "" : text2;
+  }
+  function achievementTexts(value) {
+    if (!isPlainObject(value)) return null;
+    const texts = {};
+    for (const [locale, raw] of Object.entries(value)) {
+      if (!ACHIEVEMENT_LOCALES.includes(locale)) return null;
+      if (raw === null || raw === void 0) continue;
+      if (!isPlainObject(raw)) return null;
+      const title = achievementLine(raw.title);
+      const description = achievementLine(raw.description);
+      if (title === null || description === null) return null;
+      if (title === "" && description === "") continue;
+      if (title === "" || [...title].length > MAX_ACHIEVEMENT_TITLE_LENGTH) return null;
+      if ([...description].length > MAX_ACHIEVEMENT_DESCRIPTION_LENGTH) return null;
+      texts[locale] = description === "" ? { title } : { title, description };
+    }
+    return Object.keys(texts).length > 0 ? texts : null;
+  }
+  function achievementReward(value, at) {
+    if (value === void 0 || value === null) return { ok: true, reward: { kind: "none" } };
+    if (!isPlainObject(value)) return invalidAchievementField(at);
+    for (const field of Object.keys(value)) {
+      if (!REWARD_FIELDS.has(field)) return unknownAchievementField(`${at}.${field}`);
+    }
+    const kind = value.kind;
+    if (kind === "none" || kind === "badge") {
+      if (value.image !== void 0) return invalidAchievementField(`${at}.image`);
+      return { ok: true, reward: { kind } };
+    }
+    if (kind !== "frame" && kind !== "background") return invalidAchievementField(`${at}.kind`);
+    if (typeof value.image !== "string") return invalidAchievementField(`${at}.image`);
+    const image = value.image.replaceAll("\\", "/").replace(/^\/+/, "").trim();
+    if (image === "" || image === MANIFEST_PATH || image.split("/").some((part) => part === ".." || part === ".") || !/\.(gif|webp)$/i.test(image)) {
+      return invalidAchievementField(`${at}.image`);
+    }
+    return { ok: true, reward: { kind, image } };
+  }
+  function readAchievements(parsed) {
+    const list = parsed.achievements ?? [];
+    if (!Array.isArray(list)) return invalidAchievementField("achievements");
+    if (list.length > MAX_ACHIEVEMENTS) {
+      return {
+        ok: false,
+        error: `${MANIFEST_PATH} can declare up to ${MAX_ACHIEVEMENTS} achievements.`
+      };
+    }
+    const achievements = [];
+    const seen = /* @__PURE__ */ new Set();
+    for (const [index, item] of list.entries()) {
+      const at = `achievements[${index}]`;
+      if (!isPlainObject(item)) return invalidAchievementField(at);
+      for (const field of Object.keys(item)) {
+        if (!ACHIEVEMENT_FIELDS.has(field)) return unknownAchievementField(`${at}.${field}`);
+      }
+      if (typeof item.key !== "string" || !ACHIEVEMENT_KEY_PATTERN.test(item.key)) {
+        return invalidAchievementField(`${at}.key`);
+      }
+      if (seen.has(item.key)) {
+        return {
+          ok: false,
+          error: `${MANIFEST_PATH} declares the achievement key more than once: ${item.key}`
+        };
+      }
+      seen.add(item.key);
+      const texts = achievementTexts(item.texts);
+      if (!texts) return invalidAchievementField(`${at}.texts`);
+      if (!ACHIEVEMENT_ICONS.includes(item.icon)) return invalidAchievementField(`${at}.icon`);
+      if (item.hidden !== void 0 && typeof item.hidden !== "boolean") {
+        return invalidAchievementField(`${at}.hidden`);
+      }
+      const reward = achievementReward(item.reward, `${at}.reward`);
+      if (!reward.ok) return reward;
+      achievements.push({
+        key: item.key,
+        texts,
+        icon: item.icon,
+        hidden: item.hidden ?? false,
+        reward: reward.reward
+      });
+    }
+    return { ok: true, achievements };
+  }
+  function parseManifest(source) {
+    const leaderboards = parseLeaderboardManifest(source);
+    if (!leaderboards.ok) return leaderboards;
+    const read = readSource(source);
+    const achievements = readAchievements(read.value);
+    if (!achievements.ok) return achievements;
+    return {
+      ok: true,
+      leaderboards: leaderboards.leaderboards,
+      achievements: achievements.achievements
+    };
+  }
   function parseLeaderboardManifest(source) {
     const read = readSource(source);
     if (!read.ok) return read;
@@ -438,6 +480,158 @@
       leaderboards.push(read2.entry);
     }
     return { ok: true, leaderboards };
+  }
+
+  // src/result.js
+  var CODES = Object.freeze({
+    unsupported: "unsupported",
+    unavailable: "unavailable",
+    timeout: "timeout",
+    rateLimited: "rateLimited",
+    signInRequired: "signInRequired",
+    consentDeclined: "consentDeclined",
+    invalidParams: "invalidParams",
+    conflict: "conflict",
+    previewRequired: "previewRequired",
+    notificationNotFound: "notificationNotFound",
+    achievementNotFound: "achievementNotFound",
+    internal: "internal"
+  });
+  var PASS_THROUGH_CODES = new Set(Object.values(CODES));
+  function ok(value) {
+    return { ok: true, value, code: "", message: "" };
+  }
+  function failure(code, message) {
+    return { ok: false, value: null, code, message };
+  }
+  function unsupported() {
+    return failure(CODES.unsupported, "GameRush GameAPI is not available here.");
+  }
+  function failureFromError(error) {
+    const rawCode = error && typeof error.code === "string" ? error.code : "";
+    const code = rawCode === "unsupportedMethod" ? CODES.unsupported : PASS_THROUGH_CODES.has(rawCode) ? rawCode : CODES.internal;
+    const result = failure(code, messageOf(error, "GameRush API call failed."));
+    if (error && typeof error.retryAfterMs === "number") result.retryAfterMs = error.retryAfterMs;
+    return result;
+  }
+  var CLOUD_SAVE_STATUS_CODES = /* @__PURE__ */ new Map([
+    [0, CODES.unavailable],
+    [400, CODES.invalidParams],
+    [401, CODES.signInRequired],
+    [409, CODES.conflict],
+    [413, CODES.invalidParams],
+    [429, CODES.rateLimited]
+  ]);
+  function failureFromCloudSaveError(error) {
+    const status = error && typeof error.status === "number" ? error.status : null;
+    const message = messageOf(error, "Cloud save failed.");
+    if (status === null) {
+      if (/timed out/i.test(message)) return failure(CODES.timeout, message);
+      if (/only available inside GameRush|frame was destroyed/i.test(message)) {
+        return failure(CODES.unavailable, message);
+      }
+      return failure(CODES.invalidParams, message);
+    }
+    if (status === 409 && /owner mismatch/i.test(message)) return failure(CODES.internal, message);
+    return failure(CLOUD_SAVE_STATUS_CODES.get(status) ?? CODES.internal, message);
+  }
+  function messageOf(error, fallback) {
+    return error && typeof error.message === "string" && error.message ? error.message : fallback;
+  }
+
+  // src/mock-achievements.js
+  var DEFAULT_ICON = "trophy";
+  var textOr = (value, fallback) => typeof value === "string" && value ? value : fallback;
+  function configDefinitions(config) {
+    const list = Array.isArray(config.achievements) ? config.achievements : [];
+    const seen = /* @__PURE__ */ new Set();
+    const definitions = [];
+    for (const entry of list) {
+      if (!entry || typeof entry !== "object") continue;
+      if (typeof entry.key !== "string" || !ACHIEVEMENT_KEY_PATTERN.test(entry.key) || seen.has(entry.key)) continue;
+      seen.add(entry.key);
+      definitions.push({
+        key: entry.key,
+        // GameRush always has a title. The key stands in for one the mock was not given.
+        title: textOr(entry.title, entry.key),
+        description: textOr(entry.description, null),
+        icon: textOr(entry.icon, DEFAULT_ICON),
+        hidden: entry.hidden === true
+      });
+    }
+    return definitions;
+  }
+  function declaredDefinition(entry, locale) {
+    const texts = entry.texts;
+    const order = [...locale ? [locale] : [], "ja", "en", ...ACHIEVEMENT_LOCALES];
+    const text2 = texts[order.find((candidate) => texts[candidate])];
+    return {
+      key: entry.key,
+      title: text2.title,
+      description: text2.description ?? null,
+      icon: entry.icon,
+      hidden: entry.hidden
+    };
+  }
+  function definitionsOf(config, declared, locale) {
+    const definitions = configDefinitions(config);
+    for (const { entry, fromFile } of declared.values()) {
+      const definition = declaredDefinition(entry, locale);
+      const index = definitions.findIndex((existing) => existing.key === entry.key);
+      if (index === -1) definitions.push(definition);
+      else if (!fromFile) definitions[index] = definition;
+    }
+    return definitions;
+  }
+  function createMockAchievements({ config, locale = () => "ja", now = () => Date.now() }) {
+    const unlockedAt = /* @__PURE__ */ new Map();
+    const declared = /* @__PURE__ */ new Map();
+    const definitions = () => definitionsOf(config, declared, locale());
+    function wire(definition) {
+      const at = config.signedIn ? unlockedAt.get(definition.key) ?? null : null;
+      const concealed = definition.hidden && at === null;
+      return {
+        key: definition.key,
+        title: concealed ? null : definition.title,
+        description: concealed ? null : definition.description,
+        icon: definition.icon,
+        hidden: definition.hidden,
+        unlocked: at !== null,
+        unlockedAtMs: at
+      };
+    }
+    function unlock({ key }) {
+      if (typeof key !== "string" || !ACHIEVEMENT_KEY_PATTERN.test(key)) {
+        return failure(
+          CODES.invalidParams,
+          "key must be an achievement key defined in the GameRush Studio."
+        );
+      }
+      if (!config.signedIn) {
+        return failure(CODES.signInRequired, "Sign-in is required to unlock achievements.");
+      }
+      const definition = definitions().find((entry) => entry.key === key);
+      if (!definition) {
+        return failure(CODES.achievementNotFound, `No achievement is defined for key "${key}".`);
+      }
+      const newlyUnlocked = !unlockedAt.has(key);
+      if (newlyUnlocked) unlockedAt.set(key, now());
+      return ok({ newlyUnlocked, achievement: wire(definition) });
+    }
+    const list = () => ok({ achievements: definitions().map(wire) });
+    return {
+      handlers: { unlock, list },
+      // Declares the achievements of grush.json and returns their keys. Like GameRush, a key declared before
+      // and left out of this declaration stays. fromFile is true for the file the mock read by itself.
+      load(entries, fromFile) {
+        for (const entry of entries) declared.set(entry.key, { entry, fromFile });
+        return entries.map((entry) => entry.key);
+      },
+      reset() {
+        unlockedAt.clear();
+        declared.clear();
+      }
+    };
   }
 
   // src/mock-leaderboards.js
@@ -1190,7 +1384,7 @@
 
   // src/mock-social.js
   var TOKEN = /^[A-Za-z0-9_.:-]{1,32}$/;
-  var KEY2 = /^[A-Za-z0-9._:-]{1,32}$/;
+  var KEY = /^[A-Za-z0-9._:-]{1,32}$/;
   var OPERATION_ID = /^[A-Za-z0-9._:-]{1,64}$/;
   var UUID2 = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   var MAX_DEPTH = 4;
@@ -1311,7 +1505,7 @@
       if (typeof to !== "string" || !to) return invalid2("Invalid recipient.");
       if (to === selfId()) return invalid2("Cannot send a message to yourself.");
       if (!isKnownPlayer(to)) return invalid2("No player with that id.");
-      if (typeof kind !== "string" || !KEY2.test(kind)) return invalid2("Invalid kind.");
+      if (typeof kind !== "string" || !KEY.test(kind)) return invalid2("Invalid kind.");
       const error = payloadError(payload, INBOX_MAX_BYTES, "Inbox payload");
       if (error) return invalid2(error);
       deliver(to, kind, payload);
@@ -1399,7 +1593,7 @@
       if (wantError) return wantError;
       for (const name of ["offerKey", "wantKey"]) {
         const value = p[name];
-        if (value !== void 0 && value !== null && (typeof value !== "string" || !KEY2.test(value))) {
+        if (value !== void 0 && value !== null && (typeof value !== "string" || !KEY.test(value))) {
           return `Invalid ${name}.`;
         }
       }
@@ -1544,7 +1738,7 @@
     const controls = {
       receiveInbox(from, kind, payload) {
         if (typeof from !== "string" || !from || from === selfId()) return false;
-        if (typeof kind !== "string" || !KEY2.test(kind)) return false;
+        if (typeof kind !== "string" || !KEY.test(kind)) return false;
         if (payloadError(payload, INBOX_MAX_BYTES, "Inbox payload")) return false;
         if (blocked.has(from)) return false;
         deliver(from, kind, payload);
@@ -1871,7 +2065,10 @@
     }
     const net = createMockNet(config, localPeerWire);
     const shop = createMockShop({ config });
-    const achievements = createMockAchievements({ config });
+    const achievements = createMockAchievements({
+      config,
+      locale: () => achievementLocaleOf(mockLocale(config).locale)
+    });
     const leaderboards = createMockLeaderboards(() => {
       const { index: _index, ...identity } = localPeerWire(-1);
       return { ...identity, isGuest: !config.signedIn };
@@ -1910,23 +2107,31 @@
         clearTimeout(timer);
       }
       if (generation !== manifestGeneration) return;
-      const parsed = parseLeaderboardManifest(bytes);
+      const parsed = parseManifest(bytes);
       if (!parsed.ok) {
         globalThis.console?.warn?.(`[GRush mock] ${parsed.error}`);
         return;
       }
       leaderboards.load(parsed.leaderboards, true);
+      achievements.load(parsed.achievements, true);
     }
     function manifestReady() {
       manifestRead ?? (manifestRead = readManifestFile(manifestGeneration));
       return manifestRead;
     }
-    function loadLeaderboards(manifest) {
+    function loadManifest(manifest) {
       manifestGeneration += 1;
       manifestRead = Promise.resolve();
-      const parsed = parseLeaderboardManifest(manifest);
+      const parsed = parseManifest(manifest);
       if (!parsed.ok) return invalid3(parsed.error);
-      return ok(leaderboards.load(parsed.leaderboards, false));
+      return ok({
+        leaderboards: leaderboards.load(parsed.leaderboards, false),
+        achievements: achievements.load(parsed.achievements, false)
+      });
+    }
+    function loadLeaderboards(manifest) {
+      const loaded = loadManifest(manifest);
+      return loaded.ok ? ok(loaded.value.leaderboards) : loaded;
     }
     function requestProfile() {
       if (!config.signedIn) {
@@ -2214,6 +2419,7 @@
       config,
       defineLeaderboard: (key, options) => leaderboards.define(key, options),
       loadLeaderboards,
+      loadManifest,
       addRival: (key, displayName, value, options) => leaderboards.addRival(key, displayName, value, options),
       definePlayerState: (pseudoId, payload, options) => putState(pseudoId, structuredClone(payload), options ?? {}),
       previewPlayerState,
@@ -2270,7 +2476,9 @@
       async call(method, params = {}) {
         const handler = handlers[method];
         if (!handler) return failure(CODES.unsupported, `The mock does not implement ${method}.`);
-        if (method.startsWith("leaderboard.")) await manifestReady();
+        if (method.startsWith("leaderboard.") || method.startsWith("achievements.")) {
+          await manifestReady();
+        }
         await new Promise((resolve) => setTimeout(resolve, 0));
         try {
           return snapshot(handler(params ?? {}));
@@ -2964,7 +3172,7 @@
   }
 
   // src/sdk.js
-  var VERSION = "0.31.0";
+  var VERSION = "0.32.0";
   var REQUIRED_PROTOCOL_VERSION = 1;
   var PLAYER_STATE_PROTOCOL_VERSION = 2;
   var SHARE_PROTOCOL_VERSION = 3;

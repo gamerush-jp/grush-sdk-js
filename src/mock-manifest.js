@@ -15,7 +15,7 @@ const LINE_BREAKING_OR_CONTROL = /[\p{Cc}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]
 // A lone surrogate (half of a UTF-16 pair). With the u flag a whole pair is one code point, so only
 // the unpaired halves match.
 const LONE_SURROGATE = /\p{Cs}/gu;
-const TOP_LEVEL_FIELDS = new Set(["$schema", "leaderboards"]);
+const TOP_LEVEL_FIELDS = new Set(["$schema", "leaderboards", "achievements"]);
 const ENTRY_FIELDS = new Set([
   "key",
   "title",
@@ -117,8 +117,201 @@ function readEntry(item, at, seen) {
   };
 }
 
+// The achievements of grush.json, read with the same rules as on upload. The image of a reward is only
+// checked by its path here: GameRush reads the file itself after the upload.
+const MAX_ACHIEVEMENTS = 50;
+const MAX_ACHIEVEMENT_TITLE_LENGTH = 60;
+const MAX_ACHIEVEMENT_DESCRIPTION_LENGTH = 200;
+export const ACHIEVEMENT_KEY_PATTERN = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+export const ACHIEVEMENT_ICONS = [
+  "trophy",
+  "medal",
+  "star",
+  "crown",
+  "flag",
+  "flame",
+  "bolt",
+  "gem",
+  "shield",
+  "target",
+  "rocket",
+  "heart",
+  "puzzle",
+  "key",
+  "clock",
+  "sparkles",
+];
+// The languages GameRush shows. A text in any other language is refused.
+export const ACHIEVEMENT_LOCALES = [
+  "ja",
+  "en",
+  "ko",
+  "zh-Hans",
+  "zh-Hant",
+  "id",
+  "fil",
+  "vi",
+  "th",
+];
+// Resolves a language tag ("ko-KR", "zh-TW", "tl-PH", "kr") to one of ACHIEVEMENT_LOCALES the way GameRush
+// does, or null.
+const LOCALE_ALIASES = new Map([
+  ["kr", "ko"],
+  ["kr-kr", "ko"],
+]);
+const PRIMARY_LANGUAGE_ALIASES = new Map([
+  ["in", "id"],
+  ["tl", "fil"],
+]);
+export function achievementLocaleOf(value) {
+  if (typeof value !== "string") return null;
+  const tag = value.trim().toLowerCase().replaceAll("_", "-");
+  const alias = LOCALE_ALIASES.get(tag);
+  if (alias) return alias;
+  const [primary = "", ...subtags] = tag.split("-");
+  if (primary === "zh") {
+    if (subtags.includes("hant")) return "zh-Hant";
+    if (subtags.includes("hans")) return "zh-Hans";
+    return subtags.some((subtag) => ["tw", "hk", "mo"].includes(subtag)) ? "zh-Hant" : "zh-Hans";
+  }
+  const aliased = PRIMARY_LANGUAGE_ALIASES.get(primary);
+  if (aliased) return aliased;
+  return ACHIEVEMENT_LOCALES.includes(primary) ? primary : null;
+}
+
+const ACHIEVEMENT_FIELDS = new Set(["key", "texts", "icon", "hidden", "reward"]);
+const REWARD_FIELDS = new Set(["kind", "image"]);
+// GameRush treats a text made only of these as empty: spaces, control and format characters, the
+// characters drawn as nothing, and the Hangul fillers and Braille blank drawn as a space.
+const VISIBLY_BLANK =
+  /^[\s\p{Z}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u115F\u1160\u3164\uFFA0\u2800]*$/u;
+
+function invalidAchievementField(field) {
+  return { ok: false, error: `${MANIFEST_PATH} has an invalid achievement value: ${field}` };
+}
+
+function unknownAchievementField(field) {
+  return { ok: false, error: `${MANIFEST_PATH} has an unknown achievement field: ${field}` };
+}
+
+// One line of an achievement's text: null when it is not a string, "" when nothing visible is left.
+function achievementLine(raw) {
+  if (raw === null || raw === undefined) return "";
+  if (typeof raw !== "string") return null;
+  const text = raw.replace(LONE_SURROGATE, "").replace(LINE_BREAKING_OR_CONTROL, " ").trim();
+  return VISIBLY_BLANK.test(text) ? "" : text;
+}
+
+// The texts per language. A language with neither a title nor a description is dropped, and at least
+// one must be left. Lengths are counted in code points, and a text over the limit is refused, not cut.
+function achievementTexts(value) {
+  if (!isPlainObject(value)) return null;
+  const texts = {};
+  for (const [locale, raw] of Object.entries(value)) {
+    if (!ACHIEVEMENT_LOCALES.includes(locale)) return null;
+    if (raw === null || raw === undefined) continue;
+    if (!isPlainObject(raw)) return null;
+    const title = achievementLine(raw.title);
+    const description = achievementLine(raw.description);
+    if (title === null || description === null) return null;
+    if (title === "" && description === "") continue;
+    if (title === "" || [...title].length > MAX_ACHIEVEMENT_TITLE_LENGTH) return null;
+    if ([...description].length > MAX_ACHIEVEMENT_DESCRIPTION_LENGTH) return null;
+    texts[locale] = description === "" ? { title } : { title, description };
+  }
+  return Object.keys(texts).length > 0 ? texts : null;
+}
+
+function achievementReward(value, at) {
+  if (value === undefined || value === null) return { ok: true, reward: { kind: "none" } };
+  if (!isPlainObject(value)) return invalidAchievementField(at);
+  for (const field of Object.keys(value)) {
+    if (!REWARD_FIELDS.has(field)) return unknownAchievementField(`${at}.${field}`);
+  }
+  const kind = value.kind;
+  if (kind === "none" || kind === "badge") {
+    if (value.image !== undefined) return invalidAchievementField(`${at}.image`);
+    return { ok: true, reward: { kind } };
+  }
+  if (kind !== "frame" && kind !== "background") return invalidAchievementField(`${at}.kind`);
+  if (typeof value.image !== "string") return invalidAchievementField(`${at}.image`);
+  const image = value.image.replaceAll("\\", "/").replace(/^\/+/, "").trim();
+  // The image is a GIF or WebP file of the build, named by its path from the top of the build.
+  if (
+    image === "" ||
+    image === MANIFEST_PATH ||
+    image.split("/").some((part) => part === ".." || part === ".") ||
+    !/\.(gif|webp)$/i.test(image)
+  ) {
+    return invalidAchievementField(`${at}.image`);
+  }
+  return { ok: true, reward: { kind, image } };
+}
+
+function readAchievements(parsed) {
+  const list = parsed.achievements ?? [];
+  if (!Array.isArray(list)) return invalidAchievementField("achievements");
+  if (list.length > MAX_ACHIEVEMENTS) {
+    return {
+      ok: false,
+      error: `${MANIFEST_PATH} can declare up to ${MAX_ACHIEVEMENTS} achievements.`,
+    };
+  }
+  const achievements = [];
+  const seen = new Set();
+  for (const [index, item] of list.entries()) {
+    const at = `achievements[${index}]`;
+    if (!isPlainObject(item)) return invalidAchievementField(at);
+    for (const field of Object.keys(item)) {
+      if (!ACHIEVEMENT_FIELDS.has(field)) return unknownAchievementField(`${at}.${field}`);
+    }
+    if (typeof item.key !== "string" || !ACHIEVEMENT_KEY_PATTERN.test(item.key)) {
+      return invalidAchievementField(`${at}.key`);
+    }
+    if (seen.has(item.key)) {
+      return {
+        ok: false,
+        error: `${MANIFEST_PATH} declares the achievement key more than once: ${item.key}`,
+      };
+    }
+    seen.add(item.key);
+    const texts = achievementTexts(item.texts);
+    if (!texts) return invalidAchievementField(`${at}.texts`);
+    if (!ACHIEVEMENT_ICONS.includes(item.icon)) return invalidAchievementField(`${at}.icon`);
+    if (item.hidden !== undefined && typeof item.hidden !== "boolean") {
+      return invalidAchievementField(`${at}.hidden`);
+    }
+    const reward = achievementReward(item.reward, `${at}.reward`);
+    if (!reward.ok) return reward;
+    achievements.push({
+      key: item.key,
+      texts,
+      icon: item.icon,
+      hidden: item.hidden ?? false,
+      reward: reward.reward,
+    });
+  }
+  return { ok: true, achievements };
+}
+
 // source is the file's text, its bytes, or the already parsed object. Returns
-// { ok: true, leaderboards } or { ok: false, error }.
+// { ok: true, leaderboards, achievements } or { ok: false, error }. Like GameRush, the leaderboards are
+// read first, then the achievements.
+export function parseManifest(source) {
+  const leaderboards = parseLeaderboardManifest(source);
+  if (!leaderboards.ok) return leaderboards;
+  const read = readSource(source);
+  const achievements = readAchievements(read.value);
+  if (!achievements.ok) return achievements;
+  return {
+    ok: true,
+    leaderboards: leaderboards.leaderboards,
+    achievements: achievements.achievements,
+  };
+}
+
+// source is the file's text, its bytes, or the already parsed object. Returns
+// { ok: true, leaderboards } or { ok: false, error }. The achievements are not read.
 export function parseLeaderboardManifest(source) {
   const read = readSource(source);
   if (!read.ok) return read;

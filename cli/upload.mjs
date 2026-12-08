@@ -234,6 +234,25 @@ function leaderboardWarnings(response) {
   ];
 }
 
+/** @param {unknown} response */
+function achievementWarnings(response) {
+  const failed = /** @type {any} */ (response)?.achievements?.failed;
+  if (!Array.isArray(failed) || failed.length === 0) return [];
+  const reasons = /** @type {Record<string, string>} */ ({
+    "build.achievementManifestLimit": "1つのゲームの実績の上限を超えます",
+    "build.achievementManifestApplyFailed":
+      "書き込みに失敗しました。もう一度アップロードしてください",
+  });
+  return [
+    "ビルドは確定しましたが、grush.json の実績の定義のうち次のものは書けませんでした。",
+    ...failed.map((item) => {
+      const code = typeof item?.code === "string" ? item.code : "";
+      return `・${typeof item?.key === "string" ? item.key : "?"}: ${reasons[code] ?? code}`;
+    }),
+    "Studio の実績で今の定義を確認してください。",
+  ];
+}
+
 /**
  * @param {{
  *   fetch: FetchLike,
@@ -446,6 +465,7 @@ export async function uploadBuild(input) {
       );
     }
     for (const line of leaderboardWarnings(completed)) log(line);
+    for (const line of achievementWarnings(completed)) log(line);
 
     // complete の entryUrl は play-token を持たず、private や審査待ちのゲームでは開けないので、Studio のページを返す。
     return { gameId, buildId, studioUrl: `${origin}/studio/games/${gameId}` };
