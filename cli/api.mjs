@@ -66,14 +66,16 @@ const CODE_MESSAGES = {
   "build.leaderboardManifestLimit":
     "grush.json の定義を足すと、1つのゲームのランキングの上限（{limit} 個）を超えます。",
   "build.achievementManifestInvalidField": "grush.json のトロフィーの値が正しくありません: {field}",
-  "build.achievementManifestUnknownField": "grush.json のトロフィーに知らない項目があります: {field}",
+  "build.achievementManifestUnknownField":
+    "grush.json のトロフィーに知らない項目があります: {field}",
   "build.achievementManifestTooMany": "grush.json のトロフィーは {limit} 個までです。",
   "build.achievementManifestDuplicateKey": "grush.json でトロフィーのキーが重複しています: {key}",
   "build.achievementManifestLimit":
     "grush.json の定義を足すと、1つのゲームのトロフィーの上限（{limit} 個）を超えます。",
   "build.achievementImageMissing": "トロフィーの報酬の画像がビルドにありません: {path}",
   "build.achievementImageCompressed": "トロフィーの報酬の画像は圧縮せずに含めてください: {path}",
-  "build.achievementImageTooLarge": "トロフィーの報酬の画像が大きすぎます（{maxKb}KB まで）: {path}",
+  "build.achievementImageTooLarge":
+    "トロフィーの報酬の画像が大きすぎます（{maxKb}KB まで）: {path}",
   "build.achievementImageInvalid": "トロフィーの報酬の画像は GIF か WebP にしてください: {path}",
   "build.achievementImageSize":
     "トロフィーの報酬の画像は {width}×{height} ピクセルにしてください: {path}",
