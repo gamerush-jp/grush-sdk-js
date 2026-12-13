@@ -17,7 +17,7 @@ git submodule add https://github.com/gamerush-jp/grush-sdk-js.git vendor/grush-s
 ```
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.34.0/grush-sdk.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.35.0/grush-sdk.js"></script>
 ```
 
 CDN から読むときは版を固定すること（`@main` だと、アップロード済みのビルドの挙動が後から変わる）。
@@ -56,7 +56,7 @@ CDN から読むときは版を固定すること（`@main` だと、アップ�
 型（`grush-sdk.d.ts`）が入っているので、別のパッケージは要らない。npm には出していないので、GitHub から版を固定して入れる。
 
 ```bash
-npm install github:gamerush-jp/grush-sdk-js#v0.34.0
+npm install github:gamerush-jp/grush-sdk-js#v0.35.0
 ```
 
 ```ts
@@ -653,7 +653,7 @@ GRush.mock.definePlayerState("custom-rival", { level: 3 }, { rating: 1300 });
 GRush.mock.previewPlayerState("custom-rival", { level: 3 }, { rating: 1300 });
 ```
 
-アイテムの販売のモックは、決済を飛ばす。`GRush.mock.config.shopProducts`（既定は空）に置いた商品を `products()` が返し、`purchase(sku)` は iOS のアプリと同じく、すぐ付与を `pending` に積んで `purchased` と渡した `sku` を返す。価格（`priceJpy`）は GameRush で付けられる価格（`GRush.SHOP_PRICES_JPY`。100・120・300・500・1000・2000・3000・5000 円）から選び、ほかの価格の商品は外す。TypeScript では型 `GRushShopPriceJpy` がほかの価格を弾く。商品の `type` は `"permanent"`・`"consumable"`・`"lottery"`（抽選。下記）のどれかで、省くと `"permanent"`（ほかの値の商品は外す）。持っている買い切りの sku は `alreadyOwned`。消費の sku は何度でも買え、そのたびに付与を積み、`owned()` には入らない。一覧に無い sku は `invalidParams`、`signedIn: false` では `signInRequired`。`config.shopPurchaseStatus`（既定 `"purchased"`）を `"cancelled"` にすると付与せずに `cancelled` を、`"pending"` にすると付与せずに `pending`（承認の待ち）を返す。`"redirecting"` は非推奨で、GameRush はこの値を返さない（モックは付与を積んで `redirecting` を返し、`onPending` の `handler` を呼ぶ）。`config.shopEnabled = false` で Android のアプリ・LINE と同じく `enabled: false` の空を返す（`purchase` も同じく `unsupported`）。`pending` は GameRush と同じく 1 回に最大 100 件を返す。呼び出しの間隔の上限は再現しない。付与は `reset()` で消える。
+アイテムの販売のモックは、決済を飛ばす。`GRush.mock.config.shopProducts`（既定は空）に置いた商品を `products()` が返し、`purchase(sku)` は iOS のアプリと同じく、すぐ付与を `pending` に積んで `purchased` と渡した `sku` を返す。価格（`priceJpy`）は GameRush で付けられる価格（`GRush.SHOP_PRICES_JPY`。50・80・100・120・200・300・500・1000・2000・3000・5000 円）から選び、ほかの価格の商品は外す。50・80・200 円は v0.35.0 から（それより前のモックはこれらの価格の商品も外す）。TypeScript では型 `GRushShopPriceJpy` がほかの価格を弾く。商品の `type` は `"permanent"`・`"consumable"`・`"lottery"`（抽選。下記）のどれかで、省くと `"permanent"`（ほかの値の商品は外す）。持っている買い切りの sku は `alreadyOwned`。消費の sku は何度でも買え、そのたびに付与を積み、`owned()` には入らない。一覧に無い sku は `invalidParams`、`signedIn: false` では `signInRequired`。`config.shopPurchaseStatus`（既定 `"purchased"`）を `"cancelled"` にすると付与せずに `cancelled` を、`"pending"` にすると付与せずに `pending`（承認の待ち）を返す。`"redirecting"` は非推奨で、GameRush はこの値を返さない（モックは付与を積んで `redirecting` を返し、`onPending` の `handler` を呼ぶ）。`config.shopEnabled = false` で Android のアプリ・LINE と同じく `enabled: false` の空を返す（`purchase` も同じく `unsupported`）。`pending` は GameRush と同じく 1 回に最大 100 件を返す。呼び出しの間隔の上限は再現しない。付与は `reset()` で消える。
 
 抽選は `type: "lottery"` の商品で、GameRush の Studio で登録するときと同じく、中身と確率を `odds: [{ sku, weightBp }]`（`weightBp` はベーシスポイント。1 = 0.01%、合計 10000、2〜30 件の別々の sku）、かぶりの扱いを `duplicatePolicy`（`"fallback"` か `"stack"`）、`"fallback"` のときの代わりを `fallbackSku` で書く。中身と `fallbackSku` は同じ `shopProducts` の商品で、中身は買い切りか消費、`fallbackSku` は消費の商品。合わない抽選は外す。`products()` は GameRush と同じく `odds` を名前と `percent` で返す。`purchase` は確率どおりに 1 つを引いて付与し、`"purchased"` では `sku`・`drawnSku`・`fallback` を返す。`config.shopLotteryDraw` に中身の sku を入れると、確率によらずそれを当てる（かぶりの扱いを試すとき）。
 

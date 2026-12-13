@@ -1,4 +1,4 @@
-/*! GameRush SDK for JavaScript v0.34.0
+/*! GameRush SDK for JavaScript v0.35.0
  * Docs: https://gamerush.jp/sdk
  * Source: https://github.com/gamerush-jp/grush-sdk-js
  * Issues: https://github.com/gamerush-jp/grush-sdk-js/issues
@@ -1171,7 +1171,19 @@
   function invalid(message) {
     return failure(CODES.invalidParams, message);
   }
-  var SHOP_PRICES_JPY = Object.freeze([100, 120, 300, 500, 1e3, 2e3, 3e3, 5e3]);
+  var SHOP_PRICES_JPY = Object.freeze([
+    50,
+    80,
+    100,
+    120,
+    200,
+    300,
+    500,
+    1e3,
+    2e3,
+    3e3,
+    5e3
+  ]);
   var ITEM_TYPES = ["permanent", "consumable", "lottery"];
   var LOTTERY_BP_TOTAL = 1e4;
   var LOTTERY_MIN_ENTRIES = 2;
@@ -3194,7 +3206,7 @@
   }
 
   // src/sdk.js
-  var VERSION = "0.34.0";
+  var VERSION = "0.35.0";
   var REQUIRED_PROTOCOL_VERSION = 1;
   var PLAYER_STATE_PROTOCOL_VERSION = 2;
   var SHARE_PROTOCOL_VERSION = 3;

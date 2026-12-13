@@ -337,7 +337,7 @@ export type GRushShopLotteryMulti = {
  * GameRush で作者が商品に付けられる価格（税込みの円）。Studio の価格の選択肢と同じ。
  * `GRush.SHOP_PRICES_JPY` に同じ値が並ぶ。
  */
-export type GRushShopPriceJpy = 100 | 120 | 300 | 500 | 1000 | 2000 | 3000 | 5000;
+export type GRushShopPriceJpy = 50 | 80 | 100 | 120 | 200 | 300 | 500 | 1000 | 2000 | 3000 | 5000;
 
 export type GRushShopProduct = {
   /** 作者が付けた商品の識別子（`^[a-z0-9][a-z0-9_.-]{0,63}$`）。 */

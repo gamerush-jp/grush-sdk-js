@@ -547,9 +547,24 @@ test("the mock hands over at most 100 pending grants, oldest first", async () =>
   );
 });
 
+test("the mock sells items at the 50, 80 and 200 JPY prices and drops 30 JPY", async () => {
+  const sdk = mockSdk();
+  sdk.mock.config.shopProducts = [
+    { sku: "p50", name: "Item", priceJpy: 50 },
+    { sku: "p80", name: "Item", priceJpy: 80 },
+    { sku: "p200", name: "Item", priceJpy: 200 },
+    { sku: "p30", name: "Item", priceJpy: 30 },
+  ];
+  assert.deepEqual(
+    (await sdk.shop.products()).value.products.map((product) => product.sku),
+    ["p50", "p80", "p200"],
+  );
+  assert.equal((await sdk.shop.purchase("p50")).value.status, "purchased");
+});
+
 test("the prices an author can set are the GameRush price list", () => {
   const sdk = mockSdk();
-  assert.deepEqual(sdk.SHOP_PRICES_JPY, [100, 120, 300, 500, 1000, 2000, 3000, 5000]);
+  assert.deepEqual(sdk.SHOP_PRICES_JPY, [50, 80, 100, 120, 200, 300, 500, 1000, 2000, 3000, 5000]);
   assert.ok(Object.isFrozen(sdk.SHOP_PRICES_JPY));
 });
 

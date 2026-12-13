@@ -21,7 +21,9 @@ function invalid(message) {
 }
 
 // The prices (JPY, tax included) GameRush lets authors set on an item.
-export const SHOP_PRICES_JPY = Object.freeze([100, 120, 300, 500, 1000, 2000, 3000, 5000]);
+export const SHOP_PRICES_JPY = Object.freeze([
+  50, 80, 100, 120, 200, 300, 500, 1000, 2000, 3000, 5000,
+]);
 
 // The kinds of item GameRush sells. A permanent item is bought once; a consumable one any number of times; a
 // lottery any number of times, each purchase drawing one permanent or consumable item by its odds.

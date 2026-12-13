@@ -6,7 +6,7 @@
 <a id="shop"></a>
 ## アイテムの販売
 
-作者が値段を決めたゲーム内アイテムを、プレイヤーが買えます。商品の sku（英小文字・数字と `_` `.` `-` の 64 文字まで）・名前・価格・種類は、[GameRush Studio](https://gamerush.jp/studio) か API キーで登録します。ゲームは商品の一覧を読んで、購入を呼ぶだけです。エディタやローカルで試すモックに商品を置くときも、価格は GameRush で付けられる価格から選びます（Unity は `GRushShopPrice`、Godot は `GRush.ShopApi.Price`、JavaScript は `GRush.SHOP_PRICES_JPY`）。
+作者が値段を決めたゲーム内アイテムを、プレイヤーが買えます。商品の sku（英小文字・数字と `_` `.` `-` の 64 文字まで）・名前・価格・種類は、[GameRush Studio](https://gamerush.jp/studio) か API キーで登録します。ゲームは商品の一覧を読んで、購入を呼ぶだけです。エディタやローカルで試すモックに商品を置くときも、価格は GameRush で付けられる価格から選びます（Unity は `GRushShopPrice`、Godot は `GRush.ShopApi.Price`、JavaScript は `GRush.SHOP_PRICES_JPY`）。50・80・200 円の商品は、JavaScript `v0.35.0` 以降のモックに置けます。Unity と Godot のモックと、それより前の JavaScript のモックはこれらの価格を知らず、その商品を売りません。GameRush の上では、どの版の SDK でも売れます。
 
 | 種類（type） | 買える回数 | 持っているアイテムのすべて（owned） |
 |---|---|---|
@@ -116,7 +116,7 @@ if (bought.ok && bought.value.status === "purchased") await receiveItems();
 
 ### 買える場所と購入の結果
 
-- アイテムは iOS のアプリで、App Store のアプリ内課金で買います。商品の価格は 100・120・300・500・1,000・2,000・3,000・5,000 円のどれかで、ほかの価格の商品は商品の一覧に出ません。
+- アイテムは iOS のアプリで、App Store のアプリ内課金で買います。商品の価格は 50・80・100・120・200・300・500・1,000・2,000・3,000・5,000 円のどれかで、ほかの価格の商品は商品の一覧に出ません。
 - Web の GameRush では、商品の一覧と、届いたアイテムの受け取り（受け取り待ち・ack・owned）が使えます。アプリで買ったアイテムも、同じアカウントなら Web で受け取れます。Web で購入を呼ぶと、GameRush はアイテムを iPhone・iPad のアプリで買えることと App Store へのリンクを出し、結果は `cancelled` です。サインインしていないプレイヤーにも同じく出します。
 - Android のアプリと LINE では、商品の一覧・購入・届いたアイテムの受け取りのどれも `Unsupported` です。
 - 購入を呼ぶと、GameRush がゲーム名・商品名・価格を出して、プレイヤーに確かめます。出す商品名と価格は、ゲームが渡した値ではなく、登録した商品の値です。確かめている間、ゲームは止まります。
