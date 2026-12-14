@@ -426,3 +426,55 @@ export function shopPendingEventOf(raw) {
   if (!raw || typeof raw !== "object" || typeof raw.sku !== "string" || !raw.sku) return null;
   return { sku: raw.sku };
 }
+
+const MOTION_PERMISSIONS = new Set(["granted", "prompt", "denied", "unavailable"]);
+const SCREEN_ANGLES = new Set([0, 90, 180, 270]);
+
+export function motionPermissionOf(raw) {
+  return MOTION_PERMISSIONS.has(raw) ? raw : "unavailable";
+}
+
+export function screenAngleOf(raw) {
+  return SCREEN_ANGLES.has(raw) ? raw : 0;
+}
+
+function finiteOrNull(value) {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function vectorOf(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const x = finiteOrNull(raw.x);
+  const y = finiteOrNull(raw.y);
+  const z = finiteOrNull(raw.z);
+  return x === null || y === null || z === null ? null : { x, y, z };
+}
+
+export function motionReadingOf(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const reading = {
+    acceleration: vectorOf(raw.acceleration),
+    accelerationIncludingGravity: vectorOf(raw.accelerationIncludingGravity),
+    rotationRate: vectorOf(raw.rotationRate),
+    screenAngle: screenAngleOf(raw.screenAngle),
+  };
+  if (!reading.acceleration && !reading.accelerationIncludingGravity && !reading.rotationRate) {
+    return null;
+  }
+  return reading;
+}
+
+export function orientationReadingOf(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const alpha = finiteOrNull(raw.alpha);
+  const beta = finiteOrNull(raw.beta);
+  const gamma = finiteOrNull(raw.gamma);
+  if (alpha === null && beta === null && gamma === null) return null;
+  return {
+    alpha,
+    beta,
+    gamma,
+    absolute: raw.absolute === true,
+    screenAngle: screenAngleOf(raw.screenAngle),
+  };
+}

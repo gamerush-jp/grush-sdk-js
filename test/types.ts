@@ -3,8 +3,11 @@ import GRush, {
   type GRushAchievement,
   type GRushJoinOptions,
   type GRushMessage,
+  type GRushMotionPermission,
+  type GRushMotionReading,
   type GRushRoom,
   type GRushRoomTopology,
+  type GRushScreenAngle,
   type GRushShopDuplicatePolicy,
   type GRushShopItemType,
   type GRushShopOwnedGrant,
@@ -411,3 +414,22 @@ async function useSdk(): Promise<void> {
 }
 
 void useSdk;
+
+async function useMotion(): Promise<void> {
+  const permission: GRushMotionPermission = await GRush.motion.requestPermission();
+  void permission;
+  const angle: GRushScreenAngle = GRush.motion.screenAngle();
+  void angle;
+  const off = GRush.motion.onMotion((reading: GRushMotionReading) => {
+    const tilt: number | undefined = reading.accelerationIncludingGravity?.x;
+    void tilt;
+  });
+  off();
+  GRush.motion.onOrientation((reading) => {
+    const beta: number | null = reading.beta;
+    void beta;
+  });
+  GRush.mock.emitMotion({ accelerationIncludingGravity: { x: 0, y: 9.8, z: 0 } });
+  GRush.mock.setMotionPermission("prompt");
+}
+void useMotion;

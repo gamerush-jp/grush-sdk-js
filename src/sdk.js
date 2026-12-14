@@ -15,12 +15,16 @@ import {
   leaderboardDefinitionOf,
   leaderboardPageOf,
   localeOf,
+  motionPermissionOf,
+  motionReadingOf,
   myTradesOf,
+  orientationReadingOf,
   ownedShopGrantOf,
   playerOf,
   playerStateOf,
   notificationScheduleOf,
   peerProfileResultOf,
+  screenAngleOf,
   serverTimeOf,
   shareResultOf,
   shopGrantOf,
@@ -37,7 +41,7 @@ import {
 import { CODES, failure, ok, unsupported } from "./result.js";
 import { createRoom } from "./room.js";
 
-export const VERSION = "0.35.0";
+export const VERSION = "0.36.0";
 const REQUIRED_PROTOCOL_VERSION = 1;
 const PLAYER_STATE_PROTOCOL_VERSION = 2;
 const SHARE_PROTOCOL_VERSION = 3;
@@ -75,6 +79,9 @@ const PEER_PROFILE_PROTOCOL_VERSION = 18;
 const ACHIEVEMENTS_PROTOCOL_VERSION = 19;
 // shop.purchaseMulti, a lottery's multi-draw. Older runtimes cannot buy one.
 const SHOP_MULTI_PROTOCOL_VERSION = 20;
+// GRushMotion, the device's tilt and motion. Older runtimes do not have it; the game can still read the Web API
+// itself there.
+const MOTION_PROTOCOL_VERSION = 21;
 // The sku rule GameRush applies when the author registers a product. A sku that cannot exist is rejected
 // here instead of reaching GameRush.
 const SHOP_SKU_PATTERN = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
@@ -245,6 +252,55 @@ export function createGRush(options = {}) {
     copyOf: (raw) => (typeof raw === "boolean" ? raw : null),
     rethrow: false,
   });
+
+  const motionRelay = createRelay(backend, {
+    minProtocol: MOTION_PROTOCOL_VERSION,
+    subscribe: (target, dispatch) => target.motionOnMotion?.(dispatch),
+    copyOf: motionReadingOf,
+    rethrow: false,
+  });
+  const orientationRelay = createRelay(backend, {
+    minProtocol: MOTION_PROTOCOL_VERSION,
+    subscribe: (target, dispatch) => target.motionOnOrientation?.(dispatch),
+    copyOf: orientationReadingOf,
+    rethrow: false,
+  });
+  function motionBackend() {
+    const active = backend();
+    return active.isAvailable() && active.protocolVersion() >= MOTION_PROTOCOL_VERSION
+      ? active
+      : null;
+  }
+
+  // GameRush asks for the sensors once for the whole app, never per game. The values come in the axes of the game's
+  // screen, so a game in forced landscape and a phone held sideways read the same tilt.
+  const motion = {
+    permission() {
+      try {
+        return motionPermissionOf(motionBackend()?.motionPermission?.());
+      } catch {
+        return "unavailable";
+      }
+    },
+    async requestPermission() {
+      const active = motionBackend();
+      if (!active) return "unavailable";
+      try {
+        return motionPermissionOf(await active.motionRequestPermission?.());
+      } catch {
+        return "unavailable";
+      }
+    },
+    screenAngle() {
+      try {
+        return screenAngleOf(motionBackend()?.motionScreenAngle?.());
+      } catch {
+        return 0;
+      }
+    },
+    onMotion: (handler) => motionRelay.subscribe(handler),
+    onOrientation: (handler) => orientationRelay.subscribe(handler),
+  };
 
   const preview = {
     isActive() {
@@ -645,6 +701,8 @@ export function createGRush(options = {}) {
       previewRelay.bind();
       shopRelay.bind();
       browsePreviewRelay.bind();
+      motionRelay.bind();
+      orientationRelay.bind();
     },
     isAvailable() {
       const active = backend();
@@ -665,6 +723,7 @@ export function createGRush(options = {}) {
     locale,
     launch,
     preview,
+    motion,
     analytics,
     net,
     mock: mockBackend.controls,

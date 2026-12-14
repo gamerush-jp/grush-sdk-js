@@ -160,6 +160,18 @@ export function createWebBackend() {
       return typeof unsubscribe === "function" ? unsubscribe : () => {};
     },
     launchCurrent: () => runtimeApi("Launch")?.current?.() ?? null,
+    // GRushMotion asks for the permission itself when the first handler subscribes.
+    motionPermission: () => runtimeApi("Motion")?.permission,
+    motionRequestPermission: () => runtimeApi("Motion")?.requestPermission?.(),
+    motionScreenAngle: () => runtimeApi("Motion")?.screenAngle,
+    motionOnMotion(handler) {
+      const unsubscribe = runtimeApi("Motion")?.onMotion?.(handler);
+      return typeof unsubscribe === "function" ? unsubscribe : () => {};
+    },
+    motionOnOrientation(handler) {
+      const unsubscribe = runtimeApi("Motion")?.onOrientation?.(handler);
+      return typeof unsubscribe === "function" ? unsubscribe : () => {};
+    },
     analyticsAvailable: () => runtimeApi("Analytics")?.isAvailable?.() === true,
     logAnalytics: (kind, params) => runtimeApi("Analytics")?.log?.(kind, params) === true,
     async call(method, params = {}) {

@@ -17,7 +17,7 @@ git submodule add https://github.com/gamerush-jp/grush-sdk-js.git vendor/grush-s
 ```
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.35.0/grush-sdk.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.36.0/grush-sdk.js"></script>
 ```
 
 CDN から読むときは版を固定すること（`@main` だと、アップロード済みのビルドの挙動が後から変わる）。
@@ -56,7 +56,7 @@ CDN から読むときは版を固定すること（`@main` だと、アップ�
 型（`grush-sdk.d.ts`）が入っているので、別のパッケージは要らない。npm には出していないので、GitHub から版を固定して入れる。
 
 ```bash
-npm install github:gamerush-jp/grush-sdk-js#v0.35.0
+npm install github:gamerush-jp/grush-sdk-js#v0.36.0
 ```
 
 ```ts
@@ -113,6 +113,9 @@ if (self.ok) console.log(self.value.pseudoId);
 | `GRush.launch.current()` | 同じ形、または `null`（同期。結果オブジェクトではない） |
 | `GRush.preview.isActive()` | `true` / `false`（同期。閲覧中のプレビューの間は `true`。下記） |
 | `GRush.preview.onChange(handler)` | 解除関数（プレビューが始まったとき・プレイを始めたときに `handler` を呼ぶ） |
+| `GRush.motion.onMotion(handler)` / `onOrientation(handler)` | 解除関数（端末の傾きと動きを `handler` に渡す。下記） |
+| `GRush.motion.permission()` / `requestPermission()` | `"granted"` / `"prompt"` / `"denied"` / `"unavailable"`（結果オブジェクトではない。`requestPermission` は Promise。下記） |
+| `GRush.motion.screenAngle()` | `0` / `90` / `180` / `270`（同期。ゲームの画面の向き。下記） |
 | `GRush.analytics.logOnboardingStep(step, stepName, { fields })` | `true` / `false`（同期。下記） |
 | `GRush.analytics.logFunnelStep(funnel, funnelSessionId, step, stepName, { fields })` | `true` / `false`（同期） |
 | `GRush.analytics.logCustomEvent(name, value = 1, { fields })` | `true` / `false`（同期） |
@@ -493,6 +496,34 @@ applyPreview(GRush.preview.isActive());
 - `GRush.configure({ backend })` でバックエンドを切り替えても、`onChange` の購読は新しいバックエンドへ移って続く
 - モックは `GRush.mock.setPreview(true)` で始め、`GRush.mock.setPreview(false)` で終える（下の「ローカルでの動作確認」）。モックは、プレビューの間の送信を断らない
 
+### 端末の傾きと動き
+
+加速度センサーとジャイロの値を受ける。センサーの許可は GameRush 全体で求め、ゲームごとには聞かない。
+
+```js
+// 傾けた向きへ玉を転がす。canvas の y は下向きなので、y だけ符号をそろえる
+const off = GRush.motion.onMotion((reading) => {
+  const g = reading.accelerationIncludingGravity; // 重力を含む加速度（m/s²）
+  if (!g) return;
+  ball.vx -= g.x * 0.1; // 画面の右を下げると g.x が負
+  ball.vy += g.y * 0.1; // 画面の上を下げると g.y が負
+  hideHint();
+});
+// 使い終わったら off() でセンサーを止める
+
+if ((await GRush.motion.requestPermission()) === "prompt") {
+  showHint("画面をタップしてください"); // iOS で、まだ許可が無いとき
+}
+```
+
+- `onMotion` の `reading` は `{ acceleration, accelerationIncludingGravity, rotationRate, screenAngle }`。3つのベクトルはどれも `{ x, y, z }` で、端末ではなくゲームの画面の軸（`x` は右、`y` は上、`z` は画面から手前）。`acceleration` と `accelerationIncludingGravity` は m/s²、`rotationRate` は度/秒。測れない値は `null`（ジャイロの無い端末の `rotationRate` など）
+- 画面を上に向けて平らに置くと `accelerationIncludingGravity.z` が約 9.8、画面を立てて持つと `y` が約 9.8。画面の右を下げると `x` が負、画面の上を下げると `y` が負になる。iOS と Android で向きが逆になる違いは GameRush がそろえる。強制横画面で GameRush がゲームを回しているときと、端末を横に持ったときも、ゲームの画面の上が `y` の正になる
+- `onOrientation` の `reading` は `deviceorientation` の角度 `{ alpha, beta, gamma, absolute, screenAngle }`（度）で、端末の軸のまま。画面の向きに合わせるときは `screenAngle`（ゲームの画面の向き。時計回りの角度）を使う
+- 値が届くのはゲームが前面で動いている間だけで、止めている間と閲覧中のプレビューの間は届かない。端末の多くで 1 秒に約 60 回届く。最後の `handler` を外すと、GameRush はセンサーを止める
+- iOS では、どれかのゲームで一度許可すると、GameRush を開き直すまではどのゲームでも聞かれない。まだ許可が無いと `requestPermission()` が `"prompt"` を返し、プレイヤーがゲームの画面を次にタップしたときに GameRush が許可を求める。タップを待たずに傾きだけで始まるゲームは、`"prompt"` の間「画面をタップしてください」のように案内する
+- `requestPermission()` は許可を確かめた結果を返す（`onMotion`・`onOrientation` の登録でも同じく求めるので、案内が要らなければ呼ばなくてもよい）。`permission()` は今わかっている状態をすぐ返すだけで、iOS では、ほかのゲームで許可済みでも、購読するか `requestPermission()` を呼んで確かめ終わるまでは `"prompt"` を返す。始めの判断には `await requestPermission()` の結果を使う。`"granted"` は許された、`"denied"` は断られた、`"unavailable"` はセンサーの API の無いブラウザか、`protocolVersion` 21 未満の GameRush か、GameRush の外
+- モックはセンサーを読まない。`GRush.mock.emitMotion(reading)`・`GRush.mock.emitOrientation(reading)` で値を届け、`GRush.mock.setMotionPermission(state)`（既定 `"granted"`）と `GRush.mock.setScreenAngle(angle)`（既定 `0`）で状態を決める。許可が `"granted"` でない間は届けない
+
 ### アナリティクス
 
 ```js
@@ -638,7 +669,7 @@ if (GRush.backend === "mock") {
 
 モックは実サーバと同じ縛り（宣言していない key への投稿・値域外・int の枠への小数・公開プレイヤー状態の 4KB と base64 らしい文字列・公開プレイヤー状態とクラウドへ保存するクラウドセーブの、3000 段を超える入れ子と対になっていないサロゲート・ランキングの metadata の同じ誤りと、対になっていないサロゲートを含む operationId・ゲストのクラウドセーブと通報・部屋コードの形式）で弾く。有効プレイ 10 秒未満の投稿と投稿頻度の上限は再現しない。`signedIn: false` のとき `fallback: "local"` 付きのクラウドセーブは、モックの中の端末の保存先に読み書きし（`reset()` で消える）、`signedIn` を `true` に戻すとクラウドへ書けるようになる。共有は確認シートを出さず、`shareStatus`（既定 `"opened"`）をそのまま返す。`launchParams` は GameRush と同じ制限で確かめ、合わなければ `invalidParams`。本文と画像の検査はしないので、弾かれる本文は GameRush 上で確かめる。
 
-アナリティクスのモックは、GameRush と同じ検査をして、通ったイベントを1件ずつコンソールに出し、直近の 200 件を `GRush.mock.analyticsEvents()` で返す（`reset()` で空になる）。弾いたイベントは、GameRush と同じく理由ごとに1回だけコンソールに警告する（`reset()` でまた出る）。どこへも送らない。前面に出るまでの 30 件の溜め・本体の上限・同じステップを最初の1回だけ残す扱い・セッションあたりの上限は再現しないので、モックでは `true` の分がすべて記録に残る。モックが名乗る `protocolVersion` は 19。
+アナリティクスのモックは、GameRush と同じ検査をして、通ったイベントを1件ずつコンソールに出し、直近の 200 件を `GRush.mock.analyticsEvents()` で返す（`reset()` で空になる）。弾いたイベントは、GameRush と同じく理由ごとに1回だけコンソールに警告する（`reset()` でまた出る）。どこへも送らない。前面に出るまでの 30 件の溜め・本体の上限・同じステップを最初の1回だけ残す扱い・セッションあたりの上限は再現しないので、モックでは `true` の分がすべて記録に残る。モックが名乗る `protocolVersion` は 21。
 
 相手探し・受信箱・交換所のモックは、`GRush.mock.rivals` の 3 人の相手を持つ。相手はそれぞれ rating 付きの公開プレイヤー状態を持ち、届いたメッセージを同じ `kind` と `payload` で送り返す。はじめと `reset()` の後は、最初の相手からのメッセージ1通と、相手の受付中の出品を2件持つ。payload・offer・want・give の形、`operationId` での冪等、受付中の出品の上限、受諾の `outcome`、`pending` と `ack` は GameRush と同じ規則で動く。通報を承諾すると（`confirmInboxReport` / `confirmTradeReport`、既定 `true`）相手をブロックし、その相手のメッセージと出品は見えなくなる。
 

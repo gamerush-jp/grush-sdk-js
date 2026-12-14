@@ -1,4 +1,4 @@
-/*! GameRush SDK for JavaScript v0.35.0
+/*! GameRush SDK for JavaScript v0.36.0
  * Docs: https://gamerush.jp/sdk
  * Source: https://github.com/gamerush-jp/grush-sdk-js
  * Issues: https://github.com/gamerush-jp/grush-sdk-js/issues
@@ -1820,10 +1820,403 @@
     };
   }
 
+  // src/normalize.js
+  var text = (value, fallback = "") => typeof value === "string" ? value : fallback;
+  var number = (value, fallback = 0) => typeof value === "number" ? value : fallback;
+  var nullableText = (value) => typeof value === "string" ? value : null;
+  function playerOf(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const source = raw;
+    const consent = source.profileConsent === true;
+    const profile = consent && source.profile && typeof source.profile === "object" ? source.profile : {};
+    return {
+      pseudoId: text(source.pseudoId),
+      isGuest: source.isGuest !== false,
+      profileConsent: consent,
+      isCreator: source.isCreator === true,
+      displayName: nullableText(profile.displayName),
+      avatarUrl: nullableText(profile.avatarUrl)
+    };
+  }
+  function peerOf(raw) {
+    const source = raw && typeof raw === "object" ? raw : {};
+    return {
+      index: number(source.index, -1),
+      pseudoId: text(source.pseudoId),
+      displayName: nullableText(source.displayName),
+      avatarUrl: nullableText(source.avatarUrl)
+    };
+  }
+  function leaderboardDefinitionOf(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const source = raw;
+    return {
+      key: text(source.key),
+      title: text(source.title),
+      sort: source.sort === "asc" ? "asc" : "desc",
+      valueType: text(source.valueType, "int"),
+      aggregation: text(source.aggregation, "best"),
+      period: text(source.period, "all_time"),
+      minValue: typeof source.minValue === "number" ? source.minValue : null,
+      maxValue: typeof source.maxValue === "number" ? source.maxValue : null
+    };
+  }
+  function submitResultOf(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    return {
+      accepted: raw.accepted === true,
+      updated: raw.updated === true,
+      value: number(raw.value),
+      rank: typeof raw.rank === "number" ? raw.rank : null,
+      verified: false
+    };
+  }
+  function entryOf(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const source = raw;
+    return {
+      rank: number(source.rank),
+      pseudoId: text(source.pseudoId),
+      displayName: nullableText(source.displayName),
+      avatarUrl: nullableText(source.avatarUrl),
+      isGuest: source.isGuest !== false,
+      value: number(source.value),
+      metadata: source.metadata ?? null,
+      submittedAt: text(source.submittedAt),
+      isSelf: source.isSelf === true
+    };
+  }
+  function leaderboardPageOf(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    return {
+      key: text(raw.key),
+      title: text(raw.title),
+      sort: raw.sort === "asc" ? "asc" : "desc",
+      valueType: text(raw.valueType, "int"),
+      period: text(raw.period, "all_time"),
+      periodKey: text(raw.periodKey),
+      verified: false,
+      entries: Array.isArray(raw.entries) ? raw.entries.map(entryOf).filter((entry) => entry !== null) : [],
+      total: number(raw.total)
+    };
+  }
+  function playerStateOf(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    return {
+      pseudoId: text(raw.pseudoId),
+      payload: raw.payload ?? {},
+      revision: number(raw.revision),
+      rating: typeof raw.rating === "number" ? raw.rating : null,
+      updatedAt: text(raw.updatedAt)
+    };
+  }
+  function unwrap(raw, key) {
+    return raw && typeof raw === "object" && !Array.isArray(raw) && key in raw ? raw[key] : raw;
+  }
+  function countOf(raw, key) {
+    const value = unwrap(raw, key);
+    return typeof value === "number" ? value : void 0;
+  }
+  function flagOf(raw, key) {
+    return unwrap(raw, key) === true;
+  }
+  function payloadOf(raw) {
+    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  }
+  function inboxMessageOf(raw) {
+    if (!raw || typeof raw !== "object" || typeof raw.id !== "string" || !raw.id) return null;
+    return {
+      id: raw.id,
+      from: text(raw.from),
+      kind: text(raw.kind),
+      payload: payloadOf(raw.payload),
+      createdAt: text(raw.createdAt),
+      readAt: nullableText(raw.readAt)
+    };
+  }
+  function inboxPageOf(raw) {
+    if (!raw || typeof raw !== "object" || !Array.isArray(raw.messages)) return null;
+    return {
+      messages: raw.messages.map(inboxMessageOf).filter((message) => message !== null),
+      unreadCount: number(raw.unreadCount),
+      nextCursor: nullableText(raw.nextCursor)
+    };
+  }
+  var TRADE_OUTCOMES = /* @__PURE__ */ new Set(["matched", "taken", "expired", "cancelled", "notFound"]);
+  function tradeOf(raw) {
+    if (!raw || typeof raw !== "object" || typeof raw.id !== "string" || !raw.id) return null;
+    return {
+      id: raw.id,
+      from: nullableText(raw.from),
+      to: nullableText(raw.to),
+      taker: nullableText(raw.taker),
+      offer: payloadOf(raw.offer),
+      want: payloadOf(raw.want),
+      offerKey: nullableText(raw.offerKey),
+      wantKey: nullableText(raw.wantKey),
+      give: raw.give && typeof raw.give === "object" && !Array.isArray(raw.give) ? raw.give : null,
+      // A status this SDK does not know yet is passed through as is, so a newer GameRush still reads.
+      status: text(raw.status),
+      createdAt: text(raw.createdAt),
+      expiresAt: text(raw.expiresAt),
+      settledAt: nullableText(raw.settledAt)
+    };
+  }
+  function pendingTradeOf(raw) {
+    const trade = tradeOf(raw);
+    if (!trade) return null;
+    return { ...trade, role: text(raw.role), action: text(raw.action) };
+  }
+  function tradePageOf(raw) {
+    if (!raw || typeof raw !== "object" || !Array.isArray(raw.trades)) return null;
+    return {
+      trades: raw.trades.map(tradeOf).filter((trade) => trade !== null),
+      nextCursor: nullableText(raw.nextCursor)
+    };
+  }
+  function myTradesOf(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    if (!Array.isArray(raw.open) || !Array.isArray(raw.pending)) return null;
+    return {
+      open: raw.open.map(tradeOf).filter((trade) => trade !== null),
+      pending: raw.pending.map(pendingTradeOf).filter((trade) => trade !== null)
+    };
+  }
+  function acceptResultOf(raw) {
+    if (!raw || typeof raw !== "object" || !TRADE_OUTCOMES.has(raw.outcome)) return null;
+    return { outcome: raw.outcome, trade: tradeOf(raw.trade) };
+  }
+  function cloudSaveOf(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    return {
+      slot: text(raw.slot, "default"),
+      payload: raw.payload ?? null,
+      revision: number(raw.revision),
+      createdAt: text(raw.createdAt),
+      updatedAt: text(raw.updatedAt),
+      storage: raw.storage === "local" ? "local" : "cloud",
+      // Only a cloud save that GameRush has written is synced. Older GameRush versions omit the
+      // field and only answer after the write, so a missing value means synced.
+      synced: raw.storage !== "local" && raw.synced !== false
+    };
+  }
+  function shareResultOf(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    return { status: raw.status === "opened" ? "opened" : "cancelled" };
+  }
+  function localeOf(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    if (typeof raw.locale !== "string" || !raw.locale) return null;
+    const languages = Array.isArray(raw.languages) ? raw.languages.filter((tag) => typeof tag === "string" && tag) : [];
+    return {
+      locale: raw.locale,
+      source: typeof raw.source === "string" && raw.source ? raw.source : "device",
+      languages: languages.length ? languages : [raw.locale]
+    };
+  }
+  function launchOf(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const params = raw.params;
+    if (!params || typeof params !== "object" || Array.isArray(params)) return null;
+    return {
+      params: Object.fromEntries(
+        Object.entries(params).filter(([, value]) => typeof value === "string")
+      ),
+      invite: launchInviteOf(raw.invite)
+    };
+  }
+  function launchInviteOf(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const { mode, roomCode } = raw;
+    if (typeof mode !== "string" || !mode || typeof roomCode !== "string" || !roomCode) return null;
+    return { mode, roomCode };
+  }
+  function signInResultOf(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    return raw.status === "opened" || raw.status === "alreadySignedIn" ? { status: raw.status } : null;
+  }
+  function notificationScheduleOf(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    return typeof raw.key === "string" && typeof raw.scheduled === "boolean" ? { key: raw.key, scheduled: raw.scheduled } : null;
+  }
+  function achievementOf(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    if (typeof raw.key !== "string" || typeof raw.icon !== "string") return null;
+    if (typeof raw.unlocked !== "boolean") return null;
+    const at = raw.unlockedAtMs;
+    return {
+      key: raw.key,
+      title: typeof raw.title === "string" ? raw.title : null,
+      description: typeof raw.description === "string" ? raw.description : null,
+      icon: raw.icon,
+      hidden: raw.hidden === true,
+      unlocked: raw.unlocked,
+      unlockedAtMs: typeof at === "number" && Number.isFinite(at) ? at : null
+    };
+  }
+  function achievementUnlockOf(raw) {
+    if (!raw || typeof raw !== "object" || typeof raw.newlyUnlocked !== "boolean") return null;
+    const achievement = achievementOf(raw.achievement);
+    return achievement ? { newlyUnlocked: raw.newlyUnlocked, achievement } : null;
+  }
+  function serverTimeOf(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const value = raw.serverTimeMs;
+    return typeof value === "number" && Number.isFinite(value) && value > 0 ? { serverTimeMs: Math.round(value) } : null;
+  }
+  function inviteResultOf(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const sent = raw.status === "sent" && Number.isInteger(raw.count) && raw.count > 0;
+    return sent ? { status: "sent", count: raw.count } : { status: "cancelled", count: 0 };
+  }
+  function peerProfileResultOf(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    return { status: "closed" };
+  }
+  function shopProductOf(raw) {
+    if (!raw || typeof raw !== "object" || typeof raw.sku !== "string" || !raw.sku) return null;
+    const product = {
+      sku: raw.sku,
+      name: text(raw.name),
+      priceJpy: number(raw.priceJpy),
+      type: text(raw.type) || "permanent"
+    };
+    return product.type === "lottery" ? shopLotteryOf(raw, product) : product;
+  }
+  function shopLotteryOf(raw, product) {
+    if (!Array.isArray(raw.odds)) return null;
+    const odds = [];
+    for (const entry of raw.odds) {
+      if (!entry || typeof entry !== "object" || typeof entry.sku !== "string" || !entry.sku) {
+        return null;
+      }
+      if (typeof entry.percent !== "number") return null;
+      odds.push({ sku: entry.sku, name: text(entry.name), percent: entry.percent });
+    }
+    if (odds.length === 0) return null;
+    const multi = shopMultiOf(raw.multi);
+    if (raw.duplicatePolicy === "stack") {
+      return { ...product, odds, duplicatePolicy: "stack", fallback: null, ...multi };
+    }
+    const fallback = raw.fallback;
+    if (raw.duplicatePolicy !== "fallback" || !fallback || typeof fallback.sku !== "string")
+      return null;
+    if (!fallback.sku) return null;
+    return {
+      ...product,
+      odds,
+      duplicatePolicy: "fallback",
+      fallback: { sku: fallback.sku, name: text(fallback.name) },
+      ...multi
+    };
+  }
+  function shopMultiOf(raw) {
+    if (!raw || typeof raw !== "object") return {};
+    if (!Number.isInteger(raw.count) || raw.count < 2) return {};
+    if (typeof raw.priceJpy !== "number" || !(raw.priceJpy > 0)) return {};
+    return { multi: { count: raw.count, priceJpy: raw.priceJpy } };
+  }
+  function shopProductsOf(raw) {
+    if (!raw || typeof raw !== "object" || !Array.isArray(raw.products)) return null;
+    const enabled = raw.enabled === true;
+    return {
+      enabled,
+      products: enabled ? raw.products.map(shopProductOf).filter((product) => product !== null) : []
+    };
+  }
+  function shopPurchaseOf(raw) {
+    if (!raw || typeof raw !== "object" || typeof raw.status !== "string" || !raw.status) return null;
+    const result = { status: raw.status };
+    if (raw.status !== "purchased" || typeof raw.sku !== "string" || !raw.sku) return result;
+    result.sku = raw.sku;
+    if (typeof raw.drawnSku === "string" && raw.drawnSku && typeof raw.fallback === "boolean") {
+      result.drawnSku = raw.drawnSku;
+      result.fallback = raw.fallback;
+    }
+    return result;
+  }
+  function shopDrawOf(raw) {
+    if (!raw || typeof raw !== "object" || typeof raw.sku !== "string" || !raw.sku) return null;
+    if (typeof raw.drawnSku !== "string" || !raw.drawnSku) return null;
+    if (typeof raw.fallback !== "boolean") return null;
+    return { sku: raw.sku, drawnSku: raw.drawnSku, fallback: raw.fallback };
+  }
+  function shopPurchaseMultiOf(raw) {
+    if (!raw || typeof raw !== "object" || typeof raw.status !== "string" || !raw.status) return null;
+    const result = { status: raw.status };
+    if (raw.status !== "purchased" || !Array.isArray(raw.draws) || raw.draws.length === 0) {
+      return result;
+    }
+    const draws = raw.draws.map(shopDrawOf);
+    if (draws.every((draw) => draw !== null)) result.draws = draws;
+    return result;
+  }
+  function shopGrantOf(raw) {
+    if (!raw || typeof raw !== "object" || typeof raw.id !== "string" || !raw.id) return null;
+    if (typeof raw.sku !== "string" || !raw.sku) return null;
+    return { id: raw.id, sku: raw.sku, createdAt: text(raw.createdAt) };
+  }
+  function ownedShopGrantOf(raw) {
+    const grant = shopGrantOf(raw);
+    if (!grant) return null;
+    const count = Number.isInteger(raw.count) && raw.count >= 1 ? raw.count : 1;
+    return { ...grant, acked: raw.acked === true, count };
+  }
+  function shopPendingEventOf(raw) {
+    if (!raw || typeof raw !== "object" || typeof raw.sku !== "string" || !raw.sku) return null;
+    return { sku: raw.sku };
+  }
+  var MOTION_PERMISSIONS = /* @__PURE__ */ new Set(["granted", "prompt", "denied", "unavailable"]);
+  var SCREEN_ANGLES = /* @__PURE__ */ new Set([0, 90, 180, 270]);
+  function motionPermissionOf(raw) {
+    return MOTION_PERMISSIONS.has(raw) ? raw : "unavailable";
+  }
+  function screenAngleOf(raw) {
+    return SCREEN_ANGLES.has(raw) ? raw : 0;
+  }
+  function finiteOrNull(value) {
+    return typeof value === "number" && Number.isFinite(value) ? value : null;
+  }
+  function vectorOf(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const x = finiteOrNull(raw.x);
+    const y = finiteOrNull(raw.y);
+    const z = finiteOrNull(raw.z);
+    return x === null || y === null || z === null ? null : { x, y, z };
+  }
+  function motionReadingOf(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const reading = {
+      acceleration: vectorOf(raw.acceleration),
+      accelerationIncludingGravity: vectorOf(raw.accelerationIncludingGravity),
+      rotationRate: vectorOf(raw.rotationRate),
+      screenAngle: screenAngleOf(raw.screenAngle)
+    };
+    if (!reading.acceleration && !reading.accelerationIncludingGravity && !reading.rotationRate) {
+      return null;
+    }
+    return reading;
+  }
+  function orientationReadingOf(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const alpha = finiteOrNull(raw.alpha);
+    const beta = finiteOrNull(raw.beta);
+    const gamma = finiteOrNull(raw.gamma);
+    if (alpha === null && beta === null && gamma === null) return null;
+    return {
+      alpha,
+      beta,
+      gamma,
+      absolute: raw.absolute === true,
+      screenAngle: screenAngleOf(raw.screenAngle)
+    };
+  }
+
   // src/backend-mock.js
   var MANIFEST_TIMEOUT_MS = 3e3;
   var MOCK_ANALYTICS_MAX_EVENTS = 200;
-  var MOCK_PROTOCOL_VERSION = 20;
+  var MOCK_PROTOCOL_VERSION = 21;
+  var MOTION_PERMISSION_STATES = /* @__PURE__ */ new Set(["granted", "prompt", "denied", "unavailable"]);
   var INVITE_MAX_RECIPIENTS = 30;
   var INVITE_MODE_PATTERN = /^[A-Za-z0-9._:-]{1,32}$/;
   var INVITE_ROOM_CODE_PATTERN = /^[A-Za-z0-9]{4,12}$/;
@@ -2449,6 +2842,33 @@
         browsePreviewNotifying = false;
       }
     }
+    let motionPermission = "granted";
+    let motionScreenAngle = 0;
+    const motionHandlers = /* @__PURE__ */ new Set();
+    const orientationHandlers = /* @__PURE__ */ new Set();
+    function emitTo(handlers2, reading, readingOf) {
+      if (motionPermission !== "granted" || !reading || typeof reading !== "object") return false;
+      const detail = readingOf({
+        acceleration: reading.acceleration,
+        accelerationIncludingGravity: reading.accelerationIncludingGravity,
+        rotationRate: reading.rotationRate,
+        alpha: reading.alpha,
+        beta: reading.beta,
+        gamma: reading.gamma,
+        absolute: reading.absolute,
+        screenAngle: reading.screenAngle ?? motionScreenAngle
+      });
+      if (!detail) return false;
+      for (const handler of [...handlers2]) {
+        if (handlers2.has(handler)) handler(detail);
+      }
+      return true;
+    }
+    function subscribeTo(handlers2, handler) {
+      const entry = (detail) => handler(detail);
+      handlers2.add(entry);
+      return () => handlers2.delete(entry);
+    }
     const controls = {
       config,
       defineLeaderboard: (key, options) => leaderboards.define(key, options),
@@ -2467,6 +2887,18 @@
       removePeer: (peer) => net.removePeer(peer),
       raiseRoomError: (code, message) => net.raiseError(code, message),
       analyticsEvents: () => structuredClone(analyticsEvents),
+      setMotionPermission(state) {
+        if (!MOTION_PERMISSION_STATES.has(state)) return false;
+        motionPermission = state;
+        return true;
+      },
+      setScreenAngle(angle) {
+        if (![0, 90, 180, 270].includes(angle)) return false;
+        motionScreenAngle = angle;
+        return true;
+      },
+      emitMotion: (reading) => emitTo(motionHandlers, reading, motionReadingOf),
+      emitOrientation: (reading) => emitTo(orientationHandlers, reading, orientationReadingOf),
       reset() {
         leaderboards.reset();
         manifestGeneration += 1;
@@ -2484,6 +2916,8 @@
         preview.reset();
         shop.reset();
         net.reset();
+        motionPermission = "granted";
+        motionScreenAngle = 0;
         Object.assign(config, defaultMockConfig());
         writeStored({ consent: false });
         setBrowsePreview(false);
@@ -2505,6 +2939,11 @@
       },
       shopOnPending: (handler) => shop.onPending(handler),
       launchCurrent: () => mockLaunch(config),
+      motionPermission: () => motionPermission,
+      motionRequestPermission: async () => motionPermission,
+      motionScreenAngle: () => motionScreenAngle,
+      motionOnMotion: (handler) => subscribeTo(motionHandlers, handler),
+      motionOnOrientation: (handler) => subscribeTo(orientationHandlers, handler),
       analyticsAvailable: () => true,
       logAnalytics,
       async call(method, params = {}) {
@@ -2673,6 +3112,20 @@
         };
       },
       launchCurrent: () => runtimeApi("Launch")?.current?.() ?? null,
+      // GRushMotion asks for the permission itself when the first handler subscribes.
+      motionPermission: () => runtimeApi("Motion")?.permission,
+      motionRequestPermission: () => runtimeApi("Motion")?.requestPermission?.(),
+      motionScreenAngle: () => runtimeApi("Motion")?.screenAngle,
+      motionOnMotion(handler) {
+        const unsubscribe = runtimeApi("Motion")?.onMotion?.(handler);
+        return typeof unsubscribe === "function" ? unsubscribe : () => {
+        };
+      },
+      motionOnOrientation(handler) {
+        const unsubscribe = runtimeApi("Motion")?.onOrientation?.(handler);
+        return typeof unsubscribe === "function" ? unsubscribe : () => {
+        };
+      },
       analyticsAvailable: () => runtimeApi("Analytics")?.isAvailable?.() === true,
       logAnalytics: (kind, params) => runtimeApi("Analytics")?.log?.(kind, params) === true,
       async call(method, params = {}) {
@@ -2688,353 +3141,6 @@
         }
       }
     };
-  }
-
-  // src/normalize.js
-  var text = (value, fallback = "") => typeof value === "string" ? value : fallback;
-  var number = (value, fallback = 0) => typeof value === "number" ? value : fallback;
-  var nullableText = (value) => typeof value === "string" ? value : null;
-  function playerOf(raw) {
-    if (!raw || typeof raw !== "object") return null;
-    const source = raw;
-    const consent = source.profileConsent === true;
-    const profile = consent && source.profile && typeof source.profile === "object" ? source.profile : {};
-    return {
-      pseudoId: text(source.pseudoId),
-      isGuest: source.isGuest !== false,
-      profileConsent: consent,
-      isCreator: source.isCreator === true,
-      displayName: nullableText(profile.displayName),
-      avatarUrl: nullableText(profile.avatarUrl)
-    };
-  }
-  function peerOf(raw) {
-    const source = raw && typeof raw === "object" ? raw : {};
-    return {
-      index: number(source.index, -1),
-      pseudoId: text(source.pseudoId),
-      displayName: nullableText(source.displayName),
-      avatarUrl: nullableText(source.avatarUrl)
-    };
-  }
-  function leaderboardDefinitionOf(raw) {
-    if (!raw || typeof raw !== "object") return null;
-    const source = raw;
-    return {
-      key: text(source.key),
-      title: text(source.title),
-      sort: source.sort === "asc" ? "asc" : "desc",
-      valueType: text(source.valueType, "int"),
-      aggregation: text(source.aggregation, "best"),
-      period: text(source.period, "all_time"),
-      minValue: typeof source.minValue === "number" ? source.minValue : null,
-      maxValue: typeof source.maxValue === "number" ? source.maxValue : null
-    };
-  }
-  function submitResultOf(raw) {
-    if (!raw || typeof raw !== "object") return null;
-    return {
-      accepted: raw.accepted === true,
-      updated: raw.updated === true,
-      value: number(raw.value),
-      rank: typeof raw.rank === "number" ? raw.rank : null,
-      verified: false
-    };
-  }
-  function entryOf(raw) {
-    if (!raw || typeof raw !== "object") return null;
-    const source = raw;
-    return {
-      rank: number(source.rank),
-      pseudoId: text(source.pseudoId),
-      displayName: nullableText(source.displayName),
-      avatarUrl: nullableText(source.avatarUrl),
-      isGuest: source.isGuest !== false,
-      value: number(source.value),
-      metadata: source.metadata ?? null,
-      submittedAt: text(source.submittedAt),
-      isSelf: source.isSelf === true
-    };
-  }
-  function leaderboardPageOf(raw) {
-    if (!raw || typeof raw !== "object") return null;
-    return {
-      key: text(raw.key),
-      title: text(raw.title),
-      sort: raw.sort === "asc" ? "asc" : "desc",
-      valueType: text(raw.valueType, "int"),
-      period: text(raw.period, "all_time"),
-      periodKey: text(raw.periodKey),
-      verified: false,
-      entries: Array.isArray(raw.entries) ? raw.entries.map(entryOf).filter((entry) => entry !== null) : [],
-      total: number(raw.total)
-    };
-  }
-  function playerStateOf(raw) {
-    if (!raw || typeof raw !== "object") return null;
-    return {
-      pseudoId: text(raw.pseudoId),
-      payload: raw.payload ?? {},
-      revision: number(raw.revision),
-      rating: typeof raw.rating === "number" ? raw.rating : null,
-      updatedAt: text(raw.updatedAt)
-    };
-  }
-  function unwrap(raw, key) {
-    return raw && typeof raw === "object" && !Array.isArray(raw) && key in raw ? raw[key] : raw;
-  }
-  function countOf(raw, key) {
-    const value = unwrap(raw, key);
-    return typeof value === "number" ? value : void 0;
-  }
-  function flagOf(raw, key) {
-    return unwrap(raw, key) === true;
-  }
-  function payloadOf(raw) {
-    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
-  }
-  function inboxMessageOf(raw) {
-    if (!raw || typeof raw !== "object" || typeof raw.id !== "string" || !raw.id) return null;
-    return {
-      id: raw.id,
-      from: text(raw.from),
-      kind: text(raw.kind),
-      payload: payloadOf(raw.payload),
-      createdAt: text(raw.createdAt),
-      readAt: nullableText(raw.readAt)
-    };
-  }
-  function inboxPageOf(raw) {
-    if (!raw || typeof raw !== "object" || !Array.isArray(raw.messages)) return null;
-    return {
-      messages: raw.messages.map(inboxMessageOf).filter((message) => message !== null),
-      unreadCount: number(raw.unreadCount),
-      nextCursor: nullableText(raw.nextCursor)
-    };
-  }
-  var TRADE_OUTCOMES = /* @__PURE__ */ new Set(["matched", "taken", "expired", "cancelled", "notFound"]);
-  function tradeOf(raw) {
-    if (!raw || typeof raw !== "object" || typeof raw.id !== "string" || !raw.id) return null;
-    return {
-      id: raw.id,
-      from: nullableText(raw.from),
-      to: nullableText(raw.to),
-      taker: nullableText(raw.taker),
-      offer: payloadOf(raw.offer),
-      want: payloadOf(raw.want),
-      offerKey: nullableText(raw.offerKey),
-      wantKey: nullableText(raw.wantKey),
-      give: raw.give && typeof raw.give === "object" && !Array.isArray(raw.give) ? raw.give : null,
-      // A status this SDK does not know yet is passed through as is, so a newer GameRush still reads.
-      status: text(raw.status),
-      createdAt: text(raw.createdAt),
-      expiresAt: text(raw.expiresAt),
-      settledAt: nullableText(raw.settledAt)
-    };
-  }
-  function pendingTradeOf(raw) {
-    const trade = tradeOf(raw);
-    if (!trade) return null;
-    return { ...trade, role: text(raw.role), action: text(raw.action) };
-  }
-  function tradePageOf(raw) {
-    if (!raw || typeof raw !== "object" || !Array.isArray(raw.trades)) return null;
-    return {
-      trades: raw.trades.map(tradeOf).filter((trade) => trade !== null),
-      nextCursor: nullableText(raw.nextCursor)
-    };
-  }
-  function myTradesOf(raw) {
-    if (!raw || typeof raw !== "object") return null;
-    if (!Array.isArray(raw.open) || !Array.isArray(raw.pending)) return null;
-    return {
-      open: raw.open.map(tradeOf).filter((trade) => trade !== null),
-      pending: raw.pending.map(pendingTradeOf).filter((trade) => trade !== null)
-    };
-  }
-  function acceptResultOf(raw) {
-    if (!raw || typeof raw !== "object" || !TRADE_OUTCOMES.has(raw.outcome)) return null;
-    return { outcome: raw.outcome, trade: tradeOf(raw.trade) };
-  }
-  function cloudSaveOf(raw) {
-    if (!raw || typeof raw !== "object") return null;
-    return {
-      slot: text(raw.slot, "default"),
-      payload: raw.payload ?? null,
-      revision: number(raw.revision),
-      createdAt: text(raw.createdAt),
-      updatedAt: text(raw.updatedAt),
-      storage: raw.storage === "local" ? "local" : "cloud",
-      // Only a cloud save that GameRush has written is synced. Older GameRush versions omit the
-      // field and only answer after the write, so a missing value means synced.
-      synced: raw.storage !== "local" && raw.synced !== false
-    };
-  }
-  function shareResultOf(raw) {
-    if (!raw || typeof raw !== "object") return null;
-    return { status: raw.status === "opened" ? "opened" : "cancelled" };
-  }
-  function localeOf(raw) {
-    if (!raw || typeof raw !== "object") return null;
-    if (typeof raw.locale !== "string" || !raw.locale) return null;
-    const languages = Array.isArray(raw.languages) ? raw.languages.filter((tag) => typeof tag === "string" && tag) : [];
-    return {
-      locale: raw.locale,
-      source: typeof raw.source === "string" && raw.source ? raw.source : "device",
-      languages: languages.length ? languages : [raw.locale]
-    };
-  }
-  function launchOf(raw) {
-    if (!raw || typeof raw !== "object") return null;
-    const params = raw.params;
-    if (!params || typeof params !== "object" || Array.isArray(params)) return null;
-    return {
-      params: Object.fromEntries(
-        Object.entries(params).filter(([, value]) => typeof value === "string")
-      ),
-      invite: launchInviteOf(raw.invite)
-    };
-  }
-  function launchInviteOf(raw) {
-    if (!raw || typeof raw !== "object") return null;
-    const { mode, roomCode } = raw;
-    if (typeof mode !== "string" || !mode || typeof roomCode !== "string" || !roomCode) return null;
-    return { mode, roomCode };
-  }
-  function signInResultOf(raw) {
-    if (!raw || typeof raw !== "object") return null;
-    return raw.status === "opened" || raw.status === "alreadySignedIn" ? { status: raw.status } : null;
-  }
-  function notificationScheduleOf(raw) {
-    if (!raw || typeof raw !== "object") return null;
-    return typeof raw.key === "string" && typeof raw.scheduled === "boolean" ? { key: raw.key, scheduled: raw.scheduled } : null;
-  }
-  function achievementOf(raw) {
-    if (!raw || typeof raw !== "object") return null;
-    if (typeof raw.key !== "string" || typeof raw.icon !== "string") return null;
-    if (typeof raw.unlocked !== "boolean") return null;
-    const at = raw.unlockedAtMs;
-    return {
-      key: raw.key,
-      title: typeof raw.title === "string" ? raw.title : null,
-      description: typeof raw.description === "string" ? raw.description : null,
-      icon: raw.icon,
-      hidden: raw.hidden === true,
-      unlocked: raw.unlocked,
-      unlockedAtMs: typeof at === "number" && Number.isFinite(at) ? at : null
-    };
-  }
-  function achievementUnlockOf(raw) {
-    if (!raw || typeof raw !== "object" || typeof raw.newlyUnlocked !== "boolean") return null;
-    const achievement = achievementOf(raw.achievement);
-    return achievement ? { newlyUnlocked: raw.newlyUnlocked, achievement } : null;
-  }
-  function serverTimeOf(raw) {
-    if (!raw || typeof raw !== "object") return null;
-    const value = raw.serverTimeMs;
-    return typeof value === "number" && Number.isFinite(value) && value > 0 ? { serverTimeMs: Math.round(value) } : null;
-  }
-  function inviteResultOf(raw) {
-    if (!raw || typeof raw !== "object") return null;
-    const sent = raw.status === "sent" && Number.isInteger(raw.count) && raw.count > 0;
-    return sent ? { status: "sent", count: raw.count } : { status: "cancelled", count: 0 };
-  }
-  function peerProfileResultOf(raw) {
-    if (!raw || typeof raw !== "object") return null;
-    return { status: "closed" };
-  }
-  function shopProductOf(raw) {
-    if (!raw || typeof raw !== "object" || typeof raw.sku !== "string" || !raw.sku) return null;
-    const product = {
-      sku: raw.sku,
-      name: text(raw.name),
-      priceJpy: number(raw.priceJpy),
-      type: text(raw.type) || "permanent"
-    };
-    return product.type === "lottery" ? shopLotteryOf(raw, product) : product;
-  }
-  function shopLotteryOf(raw, product) {
-    if (!Array.isArray(raw.odds)) return null;
-    const odds = [];
-    for (const entry of raw.odds) {
-      if (!entry || typeof entry !== "object" || typeof entry.sku !== "string" || !entry.sku) {
-        return null;
-      }
-      if (typeof entry.percent !== "number") return null;
-      odds.push({ sku: entry.sku, name: text(entry.name), percent: entry.percent });
-    }
-    if (odds.length === 0) return null;
-    const multi = shopMultiOf(raw.multi);
-    if (raw.duplicatePolicy === "stack") {
-      return { ...product, odds, duplicatePolicy: "stack", fallback: null, ...multi };
-    }
-    const fallback = raw.fallback;
-    if (raw.duplicatePolicy !== "fallback" || !fallback || typeof fallback.sku !== "string")
-      return null;
-    if (!fallback.sku) return null;
-    return {
-      ...product,
-      odds,
-      duplicatePolicy: "fallback",
-      fallback: { sku: fallback.sku, name: text(fallback.name) },
-      ...multi
-    };
-  }
-  function shopMultiOf(raw) {
-    if (!raw || typeof raw !== "object") return {};
-    if (!Number.isInteger(raw.count) || raw.count < 2) return {};
-    if (typeof raw.priceJpy !== "number" || !(raw.priceJpy > 0)) return {};
-    return { multi: { count: raw.count, priceJpy: raw.priceJpy } };
-  }
-  function shopProductsOf(raw) {
-    if (!raw || typeof raw !== "object" || !Array.isArray(raw.products)) return null;
-    const enabled = raw.enabled === true;
-    return {
-      enabled,
-      products: enabled ? raw.products.map(shopProductOf).filter((product) => product !== null) : []
-    };
-  }
-  function shopPurchaseOf(raw) {
-    if (!raw || typeof raw !== "object" || typeof raw.status !== "string" || !raw.status) return null;
-    const result = { status: raw.status };
-    if (raw.status !== "purchased" || typeof raw.sku !== "string" || !raw.sku) return result;
-    result.sku = raw.sku;
-    if (typeof raw.drawnSku === "string" && raw.drawnSku && typeof raw.fallback === "boolean") {
-      result.drawnSku = raw.drawnSku;
-      result.fallback = raw.fallback;
-    }
-    return result;
-  }
-  function shopDrawOf(raw) {
-    if (!raw || typeof raw !== "object" || typeof raw.sku !== "string" || !raw.sku) return null;
-    if (typeof raw.drawnSku !== "string" || !raw.drawnSku) return null;
-    if (typeof raw.fallback !== "boolean") return null;
-    return { sku: raw.sku, drawnSku: raw.drawnSku, fallback: raw.fallback };
-  }
-  function shopPurchaseMultiOf(raw) {
-    if (!raw || typeof raw !== "object" || typeof raw.status !== "string" || !raw.status) return null;
-    const result = { status: raw.status };
-    if (raw.status !== "purchased" || !Array.isArray(raw.draws) || raw.draws.length === 0) {
-      return result;
-    }
-    const draws = raw.draws.map(shopDrawOf);
-    if (draws.every((draw) => draw !== null)) result.draws = draws;
-    return result;
-  }
-  function shopGrantOf(raw) {
-    if (!raw || typeof raw !== "object" || typeof raw.id !== "string" || !raw.id) return null;
-    if (typeof raw.sku !== "string" || !raw.sku) return null;
-    return { id: raw.id, sku: raw.sku, createdAt: text(raw.createdAt) };
-  }
-  function ownedShopGrantOf(raw) {
-    const grant = shopGrantOf(raw);
-    if (!grant) return null;
-    const count = Number.isInteger(raw.count) && raw.count >= 1 ? raw.count : 1;
-    return { ...grant, acked: raw.acked === true, count };
-  }
-  function shopPendingEventOf(raw) {
-    if (!raw || typeof raw !== "object" || typeof raw.sku !== "string" || !raw.sku) return null;
-    return { sku: raw.sku };
   }
 
   // src/room.js
@@ -3206,7 +3312,7 @@
   }
 
   // src/sdk.js
-  var VERSION = "0.35.0";
+  var VERSION = "0.36.0";
   var REQUIRED_PROTOCOL_VERSION = 1;
   var PLAYER_STATE_PROTOCOL_VERSION = 2;
   var SHARE_PROTOCOL_VERSION = 3;
@@ -3229,6 +3335,7 @@
   var PEER_PROFILE_PROTOCOL_VERSION = 18;
   var ACHIEVEMENTS_PROTOCOL_VERSION = 19;
   var SHOP_MULTI_PROTOCOL_VERSION = 20;
+  var MOTION_PROTOCOL_VERSION = 21;
   var SHOP_SKU_PATTERN = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
   var SHOP_ACK_MAX_IDS = 100;
   var UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -3365,6 +3472,49 @@
       copyOf: (raw) => typeof raw === "boolean" ? raw : null,
       rethrow: false
     });
+    const motionRelay = createRelay(backend, {
+      minProtocol: MOTION_PROTOCOL_VERSION,
+      subscribe: (target, dispatch) => target.motionOnMotion?.(dispatch),
+      copyOf: motionReadingOf,
+      rethrow: false
+    });
+    const orientationRelay = createRelay(backend, {
+      minProtocol: MOTION_PROTOCOL_VERSION,
+      subscribe: (target, dispatch) => target.motionOnOrientation?.(dispatch),
+      copyOf: orientationReadingOf,
+      rethrow: false
+    });
+    function motionBackend() {
+      const active = backend();
+      return active.isAvailable() && active.protocolVersion() >= MOTION_PROTOCOL_VERSION ? active : null;
+    }
+    const motion = {
+      permission() {
+        try {
+          return motionPermissionOf(motionBackend()?.motionPermission?.());
+        } catch {
+          return "unavailable";
+        }
+      },
+      async requestPermission() {
+        const active = motionBackend();
+        if (!active) return "unavailable";
+        try {
+          return motionPermissionOf(await active.motionRequestPermission?.());
+        } catch {
+          return "unavailable";
+        }
+      },
+      screenAngle() {
+        try {
+          return screenAngleOf(motionBackend()?.motionScreenAngle?.());
+        } catch {
+          return 0;
+        }
+      },
+      onMotion: (handler) => motionRelay.subscribe(handler),
+      onOrientation: (handler) => orientationRelay.subscribe(handler)
+    };
     const preview = {
       isActive() {
         const active = backend();
@@ -3699,6 +3849,8 @@
         previewRelay.bind();
         shopRelay.bind();
         browsePreviewRelay.bind();
+        motionRelay.bind();
+        orientationRelay.bind();
       },
       isAvailable() {
         const active = backend();
@@ -3719,6 +3871,7 @@
       locale,
       launch,
       preview,
+      motion,
       analytics,
       net,
       mock: mockBackend.controls

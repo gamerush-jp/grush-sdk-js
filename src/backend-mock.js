@@ -6,6 +6,7 @@ import { achievementLocaleOf, MANIFEST_PATH, parseManifest } from "./mock-manife
 import { createMockNet } from "./mock-net.js";
 import { createMockShop } from "./mock-shop.js";
 import { MOCK_RIVALS, createMockSocial } from "./mock-social.js";
+import { motionReadingOf, orientationReadingOf } from "./normalize.js";
 import { CODES, failure, ok } from "./result.js";
 
 const MANIFEST_TIMEOUT_MS = 3000;
@@ -13,8 +14,9 @@ const MANIFEST_TIMEOUT_MS = 3000;
 export const MOCK_ANALYTICS_MAX_EVENTS = 200;
 // The newest protocol the mock implements (playerState.onPreview needs 10, shop needs 12, invites need 13,
 // lotteries in the shop need 15, the sign-in prompt and the server time need 16, notifications need 17, the profile
-// of a player from the room needs 18, achievements need 19, a lottery's multi-draw needs 20).
-const MOCK_PROTOCOL_VERSION = 20;
+// of a player from the room needs 18, achievements need 19, a lottery's multi-draw needs 20, motion needs 21).
+const MOCK_PROTOCOL_VERSION = 21;
+const MOTION_PERMISSION_STATES = new Set(["granted", "prompt", "denied", "unavailable"]);
 // The most friends one invite sheet lets the player pick, as in GameRush.
 const INVITE_MAX_RECIPIENTS = 30;
 // The same rules GameRush applies to the mode and the room code of an invite.
@@ -761,6 +763,37 @@ export function createMockBackend(config) {
     }
   }
 
+  // The device's tilt and motion. The mock never reads the sensors: the author hands readings over with
+  // emitMotion and emitOrientation, and they reach the handlers only while the permission is "granted".
+  let motionPermission = "granted";
+  let motionScreenAngle = 0;
+  const motionHandlers = new Set();
+  const orientationHandlers = new Set();
+  // Only the known fields are read, and a reading with no usable value reaches no handler, as with the runtime.
+  function emitTo(handlers, reading, readingOf) {
+    if (motionPermission !== "granted" || !reading || typeof reading !== "object") return false;
+    const detail = readingOf({
+      acceleration: reading.acceleration,
+      accelerationIncludingGravity: reading.accelerationIncludingGravity,
+      rotationRate: reading.rotationRate,
+      alpha: reading.alpha,
+      beta: reading.beta,
+      gamma: reading.gamma,
+      absolute: reading.absolute,
+      screenAngle: reading.screenAngle ?? motionScreenAngle,
+    });
+    if (!detail) return false;
+    for (const handler of [...handlers]) {
+      if (handlers.has(handler)) handler(detail);
+    }
+    return true;
+  }
+  function subscribeTo(handlers, handler) {
+    const entry = (detail) => handler(detail);
+    handlers.add(entry);
+    return () => handlers.delete(entry);
+  }
+
   const controls = {
     config,
     defineLeaderboard: (key, options) => leaderboards.define(key, options),
@@ -781,6 +814,18 @@ export function createMockBackend(config) {
     removePeer: (peer) => net.removePeer(peer),
     raiseRoomError: (code, message) => net.raiseError(code, message),
     analyticsEvents: () => structuredClone(analyticsEvents),
+    setMotionPermission(state) {
+      if (!MOTION_PERMISSION_STATES.has(state)) return false;
+      motionPermission = state;
+      return true;
+    },
+    setScreenAngle(angle) {
+      if (![0, 90, 180, 270].includes(angle)) return false;
+      motionScreenAngle = angle;
+      return true;
+    },
+    emitMotion: (reading) => emitTo(motionHandlers, reading, motionReadingOf),
+    emitOrientation: (reading) => emitTo(orientationHandlers, reading, orientationReadingOf),
     reset() {
       leaderboards.reset();
       manifestGeneration += 1;
@@ -798,6 +843,8 @@ export function createMockBackend(config) {
       preview.reset();
       shop.reset();
       net.reset();
+      motionPermission = "granted";
+      motionScreenAngle = 0;
       Object.assign(config, defaultMockConfig());
       writeStored({ consent: false });
       // Last, because this calls the game's handlers: they see the mock already reset.
@@ -820,6 +867,11 @@ export function createMockBackend(config) {
     },
     shopOnPending: (handler) => shop.onPending(handler),
     launchCurrent: () => mockLaunch(config),
+    motionPermission: () => motionPermission,
+    motionRequestPermission: async () => motionPermission,
+    motionScreenAngle: () => motionScreenAngle,
+    motionOnMotion: (handler) => subscribeTo(motionHandlers, handler),
+    motionOnOrientation: (handler) => subscribeTo(orientationHandlers, handler),
     analyticsAvailable: () => true,
     logAnalytics,
     async call(method, params = {}) {

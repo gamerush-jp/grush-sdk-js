@@ -587,6 +587,51 @@ export type GRushPeerProfileResult = { status: "closed" };
 export type GRushSignInStatus = "opened" | "alreadySignedIn";
 export type GRushSignInResult = { status: GRushSignInStatus };
 
+/**
+ * 端末の傾きと動きのセンサーの許可。`"granted"` は値が届く。`"prompt"` は iOS でまだ許可が無く、プレイヤーが
+ * ゲームの画面を次にタップしたときに GameRush が求め直す。`"denied"` は断られた。`"unavailable"` はセンサーの API の
+ * 無いブラウザ、`protocolVersion` 21 未満の GameRush、GameRush の外。
+ */
+export type GRushMotionPermission = "granted" | "prompt" | "denied" | "unavailable";
+
+/**
+ * ゲームの画面の向き。端末の向きと、GameRush が強制横画面でゲームを回した角度を足した、時計回りの角度。
+ * `motion.onMotion` の値はこの角度の分を直した後のもの。
+ */
+export type GRushScreenAngle = 0 | 90 | 180 | 270;
+
+/** ゲームの画面の軸のベクトル。`x` は画面の右、`y` は画面の上、`z` は画面から手前。 */
+export type GRushVector3 = { x: number; y: number; z: number };
+
+/**
+ * `motion.onMotion` に届く値。どれも端末ではなくゲームの画面の軸で、OS による向きの違いは GameRush がそろえる。
+ * 測れない値は `null`（ジャイロの無い端末の `rotationRate` など）。
+ */
+export type GRushMotionReading = {
+  /** 重力を除いた加速度（m/s²）。端末を右へ動かすと `x` が正。 */
+  acceleration: GRushVector3 | null;
+  /**
+   * 重力を含む加速度（m/s²）。画面を上に向けて平らに置くと `z` が約 9.8、画面を立てると `y` が約 9.8。
+   * 画面の右を下げると `x` が負、画面の上を下げると `y` が負。
+   */
+  accelerationIncludingGravity: GRushVector3 | null;
+  /** 各軸の回りの回転の速さ（度/秒）。右手の向きが正。 */
+  rotationRate: GRushVector3 | null;
+  screenAngle: GRushScreenAngle;
+};
+
+/**
+ * `motion.onOrientation` に届く値。`deviceorientation` の角度（度）を端末の軸のまま渡す。画面の向きに合わせるときは
+ * `screenAngle` を使う。`absolute` は `alpha` が北を基準にしているか。
+ */
+export type GRushOrientationReading = {
+  alpha: number | null;
+  beta: number | null;
+  gamma: number | null;
+  absolute: boolean;
+  screenAngle: GRushScreenAngle;
+};
+
 /** `time.getServerTime` の結果。`serverTimeMs` は GameRush のサーバの UNIX 時刻（ミリ秒）。 */
 export type GRushServerTime = { serverTimeMs: number };
 
@@ -919,6 +964,23 @@ export interface GRushMock {
    * GameRush はプレビューの間、スコアの送信などを断るが、モックは断らない。
    */
   setPreview(active: boolean): void;
+  /** `motion.permission()` が返す状態を決める。既定は `"granted"`。知らない値なら何もせず `false`。 */
+  setMotionPermission(state: GRushMotionPermission): boolean;
+  /** 届ける値の `screenAngle` の既定と `motion.screenAngle()` を決める。既定は `0`。 */
+  setScreenAngle(angle: GRushScreenAngle): boolean;
+  /**
+   * `motion.onMotion` の `handler` に値を届ける。モックはセンサーを読まない。省いた `screenAngle` は `setScreenAngle` の値。
+   * 読むのは知っている欄だけ。許可が `"granted"` でないときと、数の値が1つも無いときは届けず `false`。
+   */
+  emitMotion(
+    reading: Partial<Omit<GRushMotionReading, "screenAngle">> & { screenAngle?: GRushScreenAngle },
+  ): boolean;
+  /** `motion.onOrientation` の `handler` に値を届ける。届け方は `emitMotion` と同じ。 */
+  emitOrientation(
+    reading: Partial<Omit<GRushOrientationReading, "screenAngle">> & {
+      screenAngle?: GRushScreenAngle;
+    },
+  ): boolean;
   /**
    * モックの相手の疑似 ID。それぞれ rating 付きの公開プレイヤー状態を持ち、届いたメッセージを同じ
    * `kind` と `payload` で送り返す。`reset()` の後は、最初の相手からのメッセージ1通と、受付中の出品を2件持つ。
@@ -1270,6 +1332,35 @@ export interface GRushSdk {
      * `configure({ backend })` でバックエンドを切り替えても購読は続く。
      */
     onChange(handler: (active: boolean) => void): () => void;
+  };
+  /**
+   * 端末の傾きと動き（加速度センサーとジャイロ）。センサーの許可は GameRush 全体で求め、ゲームごとには聞かない。
+   * 値はゲームの画面の軸で届くので、強制横画面のゲームや横に持った端末でも、画面の上が `y` の正になる。
+   *
+   * 値が届くのは、ゲームが前面で動いている間だけ。止めている間と閲覧中のプレビューの間は届かない。
+   * `protocolVersion` 21 未満の GameRush と GameRush の外では、`permission()` は `"unavailable"` で、`handler` は呼ばれない。
+   */
+  motion: {
+    /**
+     * 今わかっている許可の状態（同期。結果オブジェクトではない）。iOS では、ほかのゲームで許可済みでも、
+     * 購読するか `requestPermission()` を呼んで確かめ終わるまでは `"prompt"`。始めの判断には `requestPermission()` を使う。
+     */
+    permission(): GRushMotionPermission;
+    /**
+     * 許可を求めて状態を返す。GameRush のどこかで許可済みなら、タップの外でも `"granted"` になる。
+     * iOS で許可がまだ無いと `"prompt"` を返し、プレイヤーがゲームの画面を次にタップしたときに GameRush が求め直す。
+     * `onMotion`・`onOrientation` の登録でも同じことが起きるので、案内が要らなければ呼ばなくてもよい。
+     */
+    requestPermission(): Promise<GRushMotionPermission>;
+    /** 今のゲームの画面の向き（同期）。 */
+    screenAngle(): GRushScreenAngle;
+    /**
+     * 加速度と回転の速さを受ける。端末の多くは 1 秒に約 60 回届く。返り値は解除関数で、最後の `handler` を外すと
+     * GameRush はセンサーを止める。`configure({ backend })` でバックエンドを切り替えても購読は続く。
+     */
+    onMotion(handler: (reading: GRushMotionReading) => void): () => void;
+    /** 端末の向きの角度を受ける。届き方は `onMotion` と同じ。 */
+    onOrientation(handler: (reading: GRushOrientationReading) => void): () => void;
   };
   /**
    * 作者のアナリティクスへ送るイベント。ほかの API と違い、どれも同期で `boolean` を返し、例外を投げない。
