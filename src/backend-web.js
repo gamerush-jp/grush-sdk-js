@@ -85,6 +85,7 @@ const INVOKERS = {
     ),
   "net.invite": (apis) => apis.Net?.invite?.(),
   "net.openPeerProfile": (apis, p) => apis.Net?.openPeerProfile?.(p.pseudoId),
+  "net.lobby": (apis, p) => apis.Net?.lobby?.(p.queries),
 };
 
 // `fallback` is in the params only when the runtime is new enough to read it (see sdk.js).

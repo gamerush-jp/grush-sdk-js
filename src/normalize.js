@@ -302,6 +302,20 @@ export function inviteResultOf(raw) {
   return sent ? { status: "sent", count: raw.count } : { status: "cancelled", count: 0 };
 }
 
+// One mode's counts from net.lobby. GameRush answers in the order of the queries; a count that is not a whole
+// number of 0 or more reads as 0.
+export function lobbyEntryOf(raw) {
+  if (!raw || typeof raw !== "object" || typeof raw.mode !== "string") return null;
+  const count = (value) => (Number.isInteger(value) && value > 0 ? value : 0);
+  return {
+    mode: raw.mode,
+    maxPeers: Number.isInteger(raw.maxPeers) ? raw.maxPeers : 8,
+    topology: raw.topology === "hub" ? "hub" : "mesh",
+    openRooms: count(raw.openRooms),
+    waitingPeers: count(raw.waitingPeers),
+  };
+}
+
 // The sheet only ever closes: GameRush never tells the game whether the player followed, blocked or reported, so
 // any object reads as closed. A non-object answer is unreadable (internal), as in the Unity and Godot SDKs.
 export function peerProfileResultOf(raw) {

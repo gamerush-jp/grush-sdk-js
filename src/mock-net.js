@@ -18,6 +18,26 @@ function roomSettingsOf(params) {
   return { maxPeers, topology };
 }
 
+// The most mode and setting pairs one net.lobby call asks about, as in GameRush.
+const LOBBY_MAX_QUERIES = 4;
+
+// Reads net.lobby's queries with the rules join uses for the mode and the room settings. Anything GameRush refuses
+// is null.
+export function lobbyQueriesOf(queries) {
+  if (!Array.isArray(queries) || queries.length < 1 || queries.length > LOBBY_MAX_QUERIES)
+    return null;
+  const read = [];
+  for (const query of queries) {
+    if (!query || typeof query !== "object" || Array.isArray(query)) return null;
+    const mode = query.mode ?? "default";
+    if (typeof mode !== "string" || !MODE_PATTERN.test(mode)) return null;
+    const settings = roomSettingsOf(query);
+    if (!settings) return null;
+    read.push({ mode, ...settings });
+  }
+  return read;
+}
+
 function sameSettings(a, b) {
   return a.maxPeers === b.maxPeers && a.topology === b.topology;
 }

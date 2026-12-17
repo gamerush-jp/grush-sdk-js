@@ -1,4 +1,4 @@
-/*! GameRush SDK for JavaScript v0.36.0
+/*! GameRush SDK for JavaScript v0.37.0
  * Docs: https://gamerush.jp/sdk
  * Source: https://github.com/gamerush-jp/grush-sdk-js
  * Issues: https://github.com/gamerush-jp/grush-sdk-js/issues
@@ -890,6 +890,21 @@ function roomSettingsOf(params) {
   if (topology !== "mesh" && topology !== "hub") return null;
   if (topology === "mesh" && maxPeers > MESH_MAX_PEERS) return null;
   return { maxPeers, topology };
+}
+var LOBBY_MAX_QUERIES = 4;
+function lobbyQueriesOf(queries) {
+  if (!Array.isArray(queries) || queries.length < 1 || queries.length > LOBBY_MAX_QUERIES)
+    return null;
+  const read = [];
+  for (const query of queries) {
+    if (!query || typeof query !== "object" || Array.isArray(query)) return null;
+    const mode = query.mode ?? "default";
+    if (typeof mode !== "string" || !MODE_PATTERN.test(mode)) return null;
+    const settings = roomSettingsOf(query);
+    if (!settings) return null;
+    read.push({ mode, ...settings });
+  }
+  return read;
 }
 function sameSettings(a, b) {
   return a.maxPeers === b.maxPeers && a.topology === b.topology;
@@ -2068,6 +2083,17 @@ function inviteResultOf(raw) {
   const sent = raw.status === "sent" && Number.isInteger(raw.count) && raw.count > 0;
   return sent ? { status: "sent", count: raw.count } : { status: "cancelled", count: 0 };
 }
+function lobbyEntryOf(raw) {
+  if (!raw || typeof raw !== "object" || typeof raw.mode !== "string") return null;
+  const count = (value) => Number.isInteger(value) && value > 0 ? value : 0;
+  return {
+    mode: raw.mode,
+    maxPeers: Number.isInteger(raw.maxPeers) ? raw.maxPeers : 8,
+    topology: raw.topology === "hub" ? "hub" : "mesh",
+    openRooms: count(raw.openRooms),
+    waitingPeers: count(raw.waitingPeers)
+  };
+}
 function peerProfileResultOf(raw) {
   if (!raw || typeof raw !== "object") return null;
   return { status: "closed" };
@@ -2214,7 +2240,7 @@ function orientationReadingOf(raw) {
 // src/backend-mock.js
 var MANIFEST_TIMEOUT_MS = 3e3;
 var MOCK_ANALYTICS_MAX_EVENTS = 200;
-var MOCK_PROTOCOL_VERSION = 21;
+var MOCK_PROTOCOL_VERSION = 22;
 var MOTION_PERMISSION_STATES = /* @__PURE__ */ new Set(["granted", "prompt", "denied", "unavailable"]);
 var INVITE_MAX_RECIPIENTS = 30;
 var INVITE_MODE_PATTERN = /^[A-Za-z0-9._:-]{1,32}$/;
@@ -2309,6 +2335,7 @@ function defaultMockConfig() {
     launchInvite: null,
     inviteStatus: "sent",
     inviteCount: 1,
+    lobby: {},
     shopEnabled: true,
     shopProducts: [],
     shopPurchaseStatus: "purchased",
@@ -2579,6 +2606,25 @@ function createMockBackend(config) {
       return ok({ status: "cancelled", count: 0 });
     return ok({ status: "sent", count });
   }
+  function lobby(params) {
+    const queries = lobbyQueriesOf(params.queries);
+    if (!queries)
+      return invalid3("queries must be 1 to 4 { mode, maxPeers?, topology? } that join accepts.");
+    const counts = config.lobby && typeof config.lobby === "object" ? config.lobby : {};
+    const count = (value) => Number.isInteger(value) && value > 0 ? value : 0;
+    return ok(
+      queries.map(({ mode, maxPeers, topology }) => {
+        const set = Object.getOwnPropertyDescriptor(counts, mode)?.value ?? null;
+        return {
+          mode,
+          maxPeers,
+          topology,
+          openRooms: count(set?.openRooms),
+          waitingPeers: count(set?.waitingPeers)
+        };
+      })
+    );
+  }
   function openPeerProfile(params) {
     const { pseudoId } = params;
     if (typeof pseudoId !== "string" || !pseudoId) {
@@ -2818,7 +2864,8 @@ function createMockBackend(config) {
     "launch.get": () => ok(mockLaunch(config)),
     "net.join": (p) => net.join(p),
     "net.invite": invite,
-    "net.openPeerProfile": openPeerProfile
+    "net.openPeerProfile": openPeerProfile,
+    "net.lobby": lobby
   };
   let browsePreviewActive = false;
   let browsePreviewNotifying = false;
@@ -3037,7 +3084,8 @@ var INVOKERS = {
     (room) => room ? { source: roomSourceOf(room), info: describeRoom(room) } : null
   ),
   "net.invite": (apis) => apis.Net?.invite?.(),
-  "net.openPeerProfile": (apis, p) => apis.Net?.openPeerProfile?.(p.pseudoId)
+  "net.openPeerProfile": (apis, p) => apis.Net?.openPeerProfile?.(p.pseudoId),
+  "net.lobby": (apis, p) => apis.Net?.lobby?.(p.queries)
 };
 function fallbackOptions(p) {
   return "fallback" in p ? { fallback: p.fallback } : {};
@@ -3311,7 +3359,7 @@ function createRoom(source, info, onClosed) {
 }
 
 // src/sdk.js
-var VERSION = "0.36.0";
+var VERSION = "0.37.0";
 var REQUIRED_PROTOCOL_VERSION = 1;
 var PLAYER_STATE_PROTOCOL_VERSION = 2;
 var SHARE_PROTOCOL_VERSION = 3;
@@ -3335,6 +3383,7 @@ var PEER_PROFILE_PROTOCOL_VERSION = 18;
 var ACHIEVEMENTS_PROTOCOL_VERSION = 19;
 var SHOP_MULTI_PROTOCOL_VERSION = 20;
 var MOTION_PROTOCOL_VERSION = 21;
+var LOBBY_PROTOCOL_VERSION = 22;
 var SHOP_SKU_PATTERN = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
 var SHOP_ACK_MAX_IDS = 100;
 var UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -3825,6 +3874,21 @@ function createGRush(options = {}) {
       { pseudoId },
       required(peerProfileResultOf),
       PEER_PROFILE_PROTOCOL_VERSION
+    ),
+    // Reads, without joining, how many rooms of each mode have someone waiting with a free seat, and how many are
+    // waiting there. It leaves the current room as it is. GameRush checks the queries, so they are passed on as
+    // they are. The answer is read whole: the game reads the i-th entry as the answer to the i-th query, so an
+    // unreadable entry or a different count fails as internal instead of shifting the entries after it.
+    lobby: (queries) => mapped(
+      "net.lobby",
+      { queries },
+      (raw) => {
+        if (!Array.isArray(raw) || !Array.isArray(queries) || raw.length !== queries.length)
+          return void 0;
+        const entries = raw.map(lobbyEntryOf);
+        return entries.includes(null) ? void 0 : entries;
+      },
+      LOBBY_PROTOCOL_VERSION
     )
   };
   return {

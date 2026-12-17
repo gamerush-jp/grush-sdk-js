@@ -13,6 +13,7 @@ import {
   inviteResultOf,
   launchOf,
   leaderboardDefinitionOf,
+  lobbyEntryOf,
   leaderboardPageOf,
   localeOf,
   motionPermissionOf,
@@ -41,7 +42,7 @@ import {
 import { CODES, failure, ok, unsupported } from "./result.js";
 import { createRoom } from "./room.js";
 
-export const VERSION = "0.36.0";
+export const VERSION = "0.37.0";
 const REQUIRED_PROTOCOL_VERSION = 1;
 const PLAYER_STATE_PROTOCOL_VERSION = 2;
 const SHARE_PROTOCOL_VERSION = 3;
@@ -82,6 +83,8 @@ const SHOP_MULTI_PROTOCOL_VERSION = 20;
 // GRushMotion, the device's tilt and motion. Older runtimes do not have it; the game can still read the Web API
 // itself there.
 const MOTION_PROTOCOL_VERSION = 21;
+// net.lobby, the counts of players waiting in each mode before joining. Older runtimes cannot read them.
+const LOBBY_PROTOCOL_VERSION = 22;
 // The sku rule GameRush applies when the author registers a product. A sku that cannot exist is rejected
 // here instead of reaching GameRush.
 const SHOP_SKU_PATTERN = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
@@ -677,6 +680,22 @@ export function createGRush(options = {}) {
         { pseudoId },
         required(peerProfileResultOf),
         PEER_PROFILE_PROTOCOL_VERSION,
+      ),
+    // Reads, without joining, how many rooms of each mode have someone waiting with a free seat, and how many are
+    // waiting there. It leaves the current room as it is. GameRush checks the queries, so they are passed on as
+    // they are. The answer is read whole: the game reads the i-th entry as the answer to the i-th query, so an
+    // unreadable entry or a different count fails as internal instead of shifting the entries after it.
+    lobby: (queries) =>
+      mapped(
+        "net.lobby",
+        { queries },
+        (raw) => {
+          if (!Array.isArray(raw) || !Array.isArray(queries) || raw.length !== queries.length)
+            return undefined;
+          const entries = raw.map(lobbyEntryOf);
+          return entries.includes(null) ? undefined : entries;
+        },
+        LOBBY_PROTOCOL_VERSION,
       ),
   };
 

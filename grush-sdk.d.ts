@@ -580,6 +580,25 @@ export type GRushInviteResult = { status: GRushInviteStatus; count: number };
  */
 export type GRushPeerProfileResult = { status: "closed" };
 
+/** `net.lobby` に渡す、数を知りたい mode と部屋の設定。読み方は `join` と同じで、省略すると `"default"` の 8 人の `mesh`。 */
+export type GRushLobbyQuery = {
+  mode?: string;
+  maxPeers?: number;
+  topology?: GRushRoomTopology;
+};
+
+/**
+ * `net.lobby` の結果の1件。`openRooms` は、`roomCode` を渡さない `join` が今入りうる部屋のうち、人が待っていて席の
+ * 空いている部屋の数（最大 8）。`waitingPeers` は、その部屋で待っている人の数の合計。
+ */
+export type GRushLobbyEntry = {
+  mode: string;
+  maxPeers: number;
+  topology: GRushRoomTopology;
+  openRooms: number;
+  waitingPeers: number;
+};
+
 /**
  * `player.requestSignIn` の結果。`"opened"` はゲストにサインインのシートを出した、`"alreadySignedIn"` はサインイン済みで
  * シートを出さなかった。
@@ -877,6 +896,11 @@ export type GRushMockConfig = {
    * `"cancelled"` を返す。既定 1。
    */
   inviteCount: number;
+  /**
+   * `net.lobby` が返す数。mode ごとに `{ openRooms, waitingPeers }` を置く（例: `{ duel: { openRooms: 1, waitingPeers: 1 } }`）。
+   * 置いていない mode は 0 と 0。部屋の設定によらず同じ数を返す。既定は空。
+   */
+  lobby: Record<string, { openRooms?: number; waitingPeers?: number }>;
   /** `false` にすると、`shop.products` が `enabled: false` の空を返し、`shop.purchase` が `unsupported` で失敗する（Android のアプリと LINE と同じ）。既定 `true`。 */
   shopEnabled: boolean;
   /**
@@ -1443,6 +1467,18 @@ export interface GRushSdk {
      * 15 秒の間は、シートを出さずにすぐ `closed` で解決する。シートを出している間もゲームは止まらない。
      */
     openPeerProfile(pseudoId: string): Promise<GRushResult<GRushPeerProfileResult>>;
+    /**
+     * 部屋に入らずに、mode と部屋の設定ごとに、人が待っていて席の空いている部屋の数（`openRooms`）と、そこで待っている
+     * 人の数（`waitingPeers`）を読む。結果は `queries` と同じ順。1 回に 4 件まで。数えるのは `roomCode` を渡さない
+     * `join` が今入りうる部屋だけで、`openRooms` は 8 で頭打ちになる。`roomCode` で作った部屋・不在（ゲームを見せて
+     * いない）の人しか居ない部屋・満員の部屋は数えず、不在の人は `waitingPeers` に入れない。数え方の詳細は SDK ガイド
+     * （https://gamerush.jp/sdk#multiplayer）。数は最長 5 秒前の値。今いる部屋は替わらず、部屋も作らない。
+     * `queries` の形の誤り（`join` と同じ規則）は `invalidParams`、5 秒に 1 回より多く呼ぶと（続けて 3 回までは通る）
+     * `rateLimited`、マルチプレイを使えない面と閲覧中のプレビューでは `unavailable`、`protocolVersion` 22 未満の GameRush と
+     * GameRush の外では `unsupported`。`protocolVersion` が 22 以上でも、アプリ側が古いと `unsupported` が返る。
+     * `unsupported` のときは数の表示を隠す。
+     */
+    lobby(queries: GRushLobbyQuery[]): Promise<GRushResult<GRushLobbyEntry[]>>;
   };
   mock: GRushMock;
 }

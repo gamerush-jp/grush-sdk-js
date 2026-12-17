@@ -3,7 +3,7 @@ import { gameJsonError } from "./game-json.js";
 import { createMockAchievements } from "./mock-achievements.js";
 import { createMockLeaderboards } from "./mock-leaderboards.js";
 import { achievementLocaleOf, MANIFEST_PATH, parseManifest } from "./mock-manifest.js";
-import { createMockNet } from "./mock-net.js";
+import { createMockNet, lobbyQueriesOf } from "./mock-net.js";
 import { createMockShop } from "./mock-shop.js";
 import { MOCK_RIVALS, createMockSocial } from "./mock-social.js";
 import { motionReadingOf, orientationReadingOf } from "./normalize.js";
@@ -14,8 +14,9 @@ const MANIFEST_TIMEOUT_MS = 3000;
 export const MOCK_ANALYTICS_MAX_EVENTS = 200;
 // The newest protocol the mock implements (playerState.onPreview needs 10, shop needs 12, invites need 13,
 // lotteries in the shop need 15, the sign-in prompt and the server time need 16, notifications need 17, the profile
-// of a player from the room needs 18, achievements need 19, a lottery's multi-draw needs 20, motion needs 21).
-const MOCK_PROTOCOL_VERSION = 21;
+// of a player from the room needs 18, achievements need 19, a lottery's multi-draw needs 20, motion needs 21,
+// the lobby counts need 22).
+const MOCK_PROTOCOL_VERSION = 22;
 const MOTION_PERMISSION_STATES = new Set(["granted", "prompt", "denied", "unavailable"]);
 // The most friends one invite sheet lets the player pick, as in GameRush.
 const INVITE_MAX_RECIPIENTS = 30;
@@ -132,6 +133,7 @@ export function defaultMockConfig() {
     launchInvite: null,
     inviteStatus: "sent",
     inviteCount: 1,
+    lobby: {},
     shopEnabled: true,
     shopProducts: [],
     shopPurchaseStatus: "purchased",
@@ -463,6 +465,29 @@ export function createMockBackend(config) {
     return ok({ status: "sent", count });
   }
 
+  // Stands in for GameRush's lobby counts. The mock has no other players' rooms, so the counts come from
+  // config.lobby, keyed by mode ({ [mode]: { openRooms, waitingPeers } }); a mode not there reads 0 and 0. The
+  // queries are checked with GameRush's rules. The counts do not depend on the room settings asked for.
+  function lobby(params) {
+    const queries = lobbyQueriesOf(params.queries);
+    if (!queries)
+      return invalid("queries must be 1 to 4 { mode, maxPeers?, topology? } that join accepts.");
+    const counts = config.lobby && typeof config.lobby === "object" ? config.lobby : {};
+    const count = (value) => (Number.isInteger(value) && value > 0 ? value : 0);
+    return ok(
+      queries.map(({ mode, maxPeers, topology }) => {
+        const set = Object.getOwnPropertyDescriptor(counts, mode)?.value ?? null;
+        return {
+          mode,
+          maxPeers,
+          topology,
+          openRooms: count(set?.openRooms),
+          waitingPeers: count(set?.waitingPeers),
+        };
+      }),
+    );
+  }
+
   // Stands in for GameRush's profile sheet of a player from the room. No sheet is shown, and the answer is always
   // closed, as in GameRush. Unlike GameRush, any string is read as a pseudoId, since the mock's players have ids
   // like mock-peer-1; only the players that have been in a room with the game can be opened.
@@ -735,6 +760,7 @@ export function createMockBackend(config) {
     "net.join": (p) => net.join(p),
     "net.invite": invite,
     "net.openPeerProfile": openPeerProfile,
+    "net.lobby": lobby,
   };
 
   // Browse-mode preview. GameRush turns it on while the game's card is shown in browse mode and off when

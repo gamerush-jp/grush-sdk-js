@@ -113,6 +113,20 @@ async function useSdk(): Promise<void> {
   // @ts-expect-error openPeerProfile takes the peer's pseudoId.
   await GRush.net.openPeerProfile();
 
+  GRush.mock.config.lobby = { duel: { openRooms: 1, waitingPeers: 1 } };
+  const lobby = await GRush.net.lobby([
+    { mode: "duel", maxPeers: 2 },
+    { mode: "coop", topology: "hub" },
+  ]);
+  const waiting: number = lobby.ok ? (lobby.value[0]?.waitingPeers ?? 0) : 0;
+  const lobbyTopology: GRushRoomTopology | undefined = lobby.ok
+    ? lobby.value[0]?.topology
+    : undefined;
+  void waiting;
+  void lobbyTopology;
+  // @ts-expect-error lobby takes the queries.
+  await GRush.net.lobby();
+
   const asked = await GRush.player.requestSignIn();
   const signInStatus: GRushSignInStatus | null = asked.ok ? asked.value.status : null;
   const waitMs: number | undefined = asked.ok ? undefined : asked.retryAfterMs;

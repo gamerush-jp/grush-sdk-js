@@ -36,6 +36,30 @@
 - 部屋が1通を捨てると `error`（`code` は `messageTooLarge`・`rateLimited`・`badFrame`・`targetNotAllowed`）が届きます。部屋はつながったままで、続けて送れます。部屋が閉じるときは `close` だけが届きます。`code` は増えることがあります。
 - 同じプレイヤーが別のタブや端末から同じ部屋へ入ると、新しい接続が残り、前の接続には `close`（`reason` は `joinedElsewhere`）が届きます。このときは自動で `join` し直さないでください。し直すと2つのタブが互いを追い出し合い、`join` の回数制限に当たるまで続きます。
 
+部屋に入る前に、mode ごとに待っている人の数を読めます。ロビーやポータルで、人の待っているモードへ案内したり、誰も待っていないモードでは CPU 戦を勧めたりするのに使います。
+
+```javascript
+// JavaScript（ポータルの案内を出している間だけ、10 秒ごとに読む）
+const lobby = await GRush.net.lobby([
+  { mode: "duel", maxPeers: 2 },
+  { mode: "squad", maxPeers: 6 },
+]);
+if (lobby.ok) {
+  for (const { mode, waitingPeers } of lobby.value) {
+    showPortal(mode, waitingPeers > 0 ? `待機中 ${waitingPeers} 人` : "CPU 戦がおすすめ");
+  }
+} else if (lobby.code === "unsupported") {
+  hidePortalCounts();
+}
+```
+
+- `GRush.net.lobby(queries)` に、`join` と同じ `{ mode, maxPeers, topology }` を 1〜4 件渡すと、渡した順に、人が待っていて席の空いている部屋の数 `openRooms` と、そこで待っている人の数 `waitingPeers` が返ります。今いる部屋は替わらず、部屋も作りません。
+- 数えるのは、`roomCode` を渡さない `join` が今確かめる部屋だけです。同じ `mode` と定員と形の部屋を古い順に 8 部屋まで確かめるので、`openRooms` は 8 で頭打ちになります。目安の人数を渡す `join` は新しい順に確かめるので、部屋の多い mode では、入る部屋と数が食い違うことがあります。
+- `roomCode` を渡した `join` が作った部屋、ゲームを見せていない人しか居ない部屋、満員の部屋は数えません。古い順に見て、席のある無人の部屋に当たると、そこで数えるのをやめます。`join` はその無人の部屋へ入るので、その先で待っている人とは同じ部屋にならないためです。ゲームを見せていない人は `waitingPeers` に入りません。フレンド優先とブロックは数に表れません。
+- 数は最長 5 秒前の値です。返るのは数だけで、部屋コードや相手の情報は返りません。
+- `code` は JavaScript の書き方です。`queries` が `join` の規則に合わないときは `invalidParams`、5 秒に 1 回より多く呼ぶと（続けて 3 回までは通ります）`rateLimited` です。GameRush のサーバの上限は、1 人毎分 20 回、同じ IP アドレスからは毎分 120 回です。マルチプレイを使えない面と閲覧中のプレビューでは `unavailable` です。GameRush の外と、ゲームに読み込まれる GameRush のスクリプトが待っている人の数に対応する前の古いもの（`protocolVersion` 22 未満）だったときは `unsupported` です。スクリプトは新しくても GameRush のアプリ側が古いときも `unsupported` が返るので、対応しているかは `protocolVersion` ではなく結果で見分けてください。`unsupported` のときは数の表示を隠してください。GameRush の答えを読めないときは `internal` です。
+- JavaScript `v0.37.0` 以降の SDK で使えます。Unity と Godot の SDK にはありません。
+
 部屋に入った後、相互フォローの相手をその部屋へ招けます。招かれた人が通知を開くと、そのゲームの [起動パラメータ](launch-params.md#launch) に部屋が入るので、ゲームはその部屋へ `join` します。
 
 ```csharp

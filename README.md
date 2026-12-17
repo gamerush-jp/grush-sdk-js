@@ -17,7 +17,7 @@ git submodule add https://github.com/gamerush-jp/grush-sdk-js.git vendor/grush-s
 ```
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.36.0/grush-sdk.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.37.0/grush-sdk.js"></script>
 ```
 
 CDN から読むときは版を固定すること（`@main` だと、アップロード済みのビルドの挙動が後から変わる）。
@@ -56,7 +56,7 @@ CDN から読むときは版を固定すること（`@main` だと、アップ�
 型（`grush-sdk.d.ts`）が入っているので、別のパッケージは要らない。npm には出していないので、GitHub から版を固定して入れる。
 
 ```bash
-npm install github:gamerush-jp/grush-sdk-js#v0.36.0
+npm install github:gamerush-jp/grush-sdk-js#v0.37.0
 ```
 
 ```ts
@@ -124,6 +124,7 @@ if (self.ok) console.log(self.value.pseudoId);
 | `GRush.net.join({ mode, roomCode, targetRoomSize, maxPeers, topology, hostSelection, preferFriends })` | 部屋（下記） |
 | `GRush.net.invite()` | `{ status: "sent" \| "cancelled", count }`（今いる部屋へフレンドを招く。下記） |
 | `GRush.net.openPeerProfile(pseudoId)` | `{ status: "closed" }`（部屋の相手のプロフィールを見せてフォローできるようにする。下記） |
+| `GRush.net.lobby([{ mode, maxPeers, topology }, ...])` | `[{ mode, maxPeers, topology, openRooms, waitingPeers }, ...]`（部屋に入る前に、待っている部屋と人の数を読む。下記） |
 
 失敗時の `code` は `unsupported` / `unavailable` / `timeout` / `rateLimited`（`retryAfterMs` 付き）/ `signInRequired` / `consentDeclined` / `invalidParams` / `conflict`（クラウドセーブの版ずれ）/ `previewRequired`（`onPreview` を購読せずに他プレイヤーの公開状態を読んだ）/ `notificationNotFound`（Studio で定めていない通知の `key`）/ `achievementNotFound`（定めていないか無効にしたトロフィーの `key`）/ `internal`。
 
@@ -643,6 +644,28 @@ if (peer) await GRush.net.openPeerProfile(peer.pseudoId); // { status: "closed" 
 - シートを出せないときは、出さずにすぐ `"closed"` が返る。ゲームのスライドが前面にないとき・プレイヤーが別の画面（閲覧など）を見ているとき、シートを閉じた（時間切れと前面の替わりを含む）スライドで、閉じてから 15 秒の間がそう
 - シートを出している間もゲームは止まらず、部屋の相手との対戦は続く
 
+#### 入る前に待っている人の数を見る
+
+```js
+// ポータルの案内を出している間だけ、10 秒ごとに読む
+const lobby = await GRush.net.lobby([
+  { mode: "duel", maxPeers: 2 },
+  { mode: "squad", maxPeers: 6 },
+]);
+if (lobby.ok) {
+  for (const { mode, openRooms, waitingPeers } of lobby.value) {
+    showPortal(mode, waitingPeers > 0 ? `待機中 ${waitingPeers} 人` : "CPU 戦がおすすめ");
+  }
+} else if (lobby.code === "unsupported") {
+  hidePortalCounts(); // 数を読めない GameRush では表示を隠す
+}
+```
+
+- 部屋に入らずに、mode と部屋の設定ごとに、人が待っていて席の空いている部屋の数（`openRooms`）と、そこで待っている人の数（`waitingPeers`）を読む。結果は渡した順で、1 回に 4 件まで。mode と設定の読み方は `join` と同じで、省略すると `"default"` の 8 人の `mesh`
+- 数えるのは、`roomCode` を渡さない `join` が今入りうる部屋だけで、`openRooms` は 8 で頭打ちになる。`roomCode` で作った部屋・不在（ゲームを見せていない）の人しか居ない部屋・満員の部屋は数えず、不在の人は `waitingPeers` に入れない。フレンド優先とブロックは数に表れない。数え方の詳細は [SDK ガイドのマルチプレイ](https://gamerush.jp/sdk#multiplayer)
+- 数は最長 5 秒前の値。返るのは数だけで、部屋コードや相手の情報は返らない。今いる部屋は替わらず、部屋も作らない
+- `queries` の形の誤りは `invalidParams`。5 秒に 1 回より多く呼ぶと（続けて 3 回までは通る）`rateLimited`。マルチプレイを使えない面と閲覧中のプレビューでは `unavailable`、古い GameRush（`protocolVersion` 22 未満）と GameRush の外では `unsupported`。`protocolVersion` が 22 以上でも、GameRush のアプリ側が古いと `unsupported` が返るので、結果で見分ける
+
 ## ローカルでの動作確認
 
 `localhost`・`127.0.0.1`・`[::1]`・`file://` では `GRush.backend` が `"mock"` になる（ESM 版は `file://` だとブラウザが読み込みを拒むので、ローカルサーバから開く）。GameRush 上では `"web"`、それ以外のサイトでは `"none"`。`GRush.configure({ backend: "mock" })` で強制もできる。
@@ -739,6 +762,8 @@ await GRush.achievements.list(); // secret_room は獲得するまで title と 
 フレンドの招待のモックはシートを出さず、相手も持たない。`invite()` は、部屋に居なければ `unavailable`、`signedIn: false` なら `signInRequired` を返し、ほかは `GRush.mock.config.inviteCount`（既定 1）人へ送ったことにして `sent` を返す。人数は部屋の空いた席の数と 30 の小さいほうまでに絞り、0 になれば `cancelled`。`config.inviteStatus = "cancelled"` で送らずに閉じたことにする。招待から開いたときは `config.launchInvite` に `{ mode, roomCode }` を入れると、`launch` の `invite` に載る（形が `join` の規則に合わなければ `null`）。モックは招待の `join` を再現しない。`launchInvite` の部屋へ `join` すると、GameRush と違い、招いた人の居ない新しい部屋になる。
 
 部屋の相手のプロフィールのモックはシートを出さない。`openPeerProfile(pseudoId)` は、空でない文字列でなければ `invalidParams`、`signedIn: false` なら `signInRequired`、ゲームと同じ部屋に居たことの無い相手（`GRush.mock.addPeer` の相手のうち、ゲームが部屋に居る間に居なかった相手）と自分は `unavailable` を返し、ほかは `{ status: "closed" }` を返す。モックは同じ部屋に居た相手を `GRush.mock.reset()` まで覚え、GameRush のような時間（30 分と 60 分）と 32 人の区切りを持たない。モックの相手の疑似 ID（`mock-peer-1` など）は GameRush の疑似 ID の形ではないので、GameRush ではそのまま通らない。
+
+待っている人の数のモックは、ほかのプレイヤーの部屋を持たない。`lobby(queries)` は `GRush.mock.config.lobby` に mode ごとに置いた `{ openRooms, waitingPeers }` を返し、置いていない mode は 0 と 0（既定は空）。部屋の設定によらず同じ数を返す。`queries` は GameRush と同じ規則で確かめる。
 
 ```js
 GRush.mock.config.launchInvite = { mode: "duel", roomCode: "ABCD23" };
