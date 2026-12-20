@@ -503,6 +503,9 @@ async function startFakeGameRush() {
     failOnce: new Set(["js/app.js"]),
     requests: /** @type {string[]} */ ([]),
     createBodies: /** @type {any[]} */ ([]),
+    cardBodies: /** @type {any[]} */ ([]),
+    notifyCooldown: false,
+    cardServerError: false,
   };
   const server = http.createServer(async (request, response) => {
     const chunks = [];
@@ -564,6 +567,14 @@ async function startFakeGameRush() {
         })),
         entryUrl: `https://${state.gameId}.example.test/${state.buildId}/index.html`,
       });
+    }
+    if (request.method === "POST" && url.pathname === `/api/games/${state.gameId}/event-cards`) {
+      const body = JSON.parse(raw.toString());
+      state.cardBodies.push(body);
+      if (state.cardServerError) return json(500, { error: "Failed to create the event card." });
+      if (body.notify && state.notifyCooldown)
+        return json(409, { code: "eventCard.notifyCooldown" });
+      return json(200, { card: { id: "card-1", kind: body.kind, title: body.title } });
     }
     if (request.method === "PUT" && url.pathname.startsWith("/r2/")) {
       const filePath = decodeURIComponent(url.pathname.slice(4));
@@ -792,6 +803,214 @@ describe("通しの流れ（偽の GameRush）", () => {
     } finally {
       fake.server.close();
     }
+  });
+});
+
+describe("grush card post（偽の GameRush）", () => {
+  test("本文をファイルから読み、通知つきで投稿する", async () => {
+    const fake = await startFakeGameRush();
+    try {
+      const { deps, out, err } = cliDeps({
+        GRUSH_TOKEN: fake.state.secret,
+        GRUSH_ORIGIN: fake.origin,
+      });
+      const dir = tempDir();
+      const bodyFile = path.join(dir, "notes.md");
+      fs.writeFileSync(bodyFile, "\uFEFF新しいステージを足しました。\n- ボスを強くしました\n\n");
+      const code = await run(
+        [
+          "card",
+          "post",
+          "--game",
+          fake.state.gameId,
+          "--title",
+          " Ver 1.2 を公開しました ",
+          "--body-file",
+          bodyFile,
+          "--notify",
+        ],
+        deps,
+      );
+      assert.equal(code, 0, err.join("\n"));
+      assert.deepEqual(fake.state.cardBodies, [
+        {
+          kind: "update",
+          title: "Ver 1.2 を公開しました",
+          body: "新しいステージを足しました。\n- ボスを強くしました",
+          notify: true,
+        },
+      ]);
+      const text = out.join("\n");
+      assert.match(text, /カード ID: card-1/);
+      assert.match(text, new RegExp(`${fake.origin}/studio/games/${fake.state.gameId}`));
+      assert.match(text, /通知を届けます/);
+    } finally {
+      fake.server.close();
+    }
+  });
+
+  test("イベントの期間を送り、通知しないときは通知を省かずに false で送る", async () => {
+    const fake = await startFakeGameRush();
+    try {
+      const { deps, err } = cliDeps({ GRUSH_TOKEN: fake.state.secret, GRUSH_ORIGIN: fake.origin });
+      const code = await run(
+        [
+          "card",
+          "post",
+          "--game",
+          fake.state.gameId,
+          "--kind",
+          "event",
+          "--title",
+          "週末イベント",
+          "--body",
+          "スコア2倍",
+          "--starts-at",
+          "2027-01-10T12:00:00+09:00",
+          "--ends-at=2027-01-12T23:59:00+09:00",
+        ],
+        deps,
+      );
+      assert.equal(code, 0, err.join("\n"));
+      assert.deepEqual(fake.state.cardBodies[0], {
+        kind: "event",
+        title: "週末イベント",
+        body: "スコア2倍",
+        startsAt: "2027-01-10T12:00:00+09:00",
+        endsAt: "2027-01-12T23:59:00+09:00",
+        notify: false,
+      });
+    } finally {
+      fake.server.close();
+    }
+  });
+
+  test("通知の間隔が空いていないときは、カードを作っていないことを日本語で伝える", async () => {
+    const fake = await startFakeGameRush();
+    fake.state.notifyCooldown = true;
+    try {
+      const { deps, err } = cliDeps({ GRUSH_TOKEN: fake.state.secret, GRUSH_ORIGIN: fake.origin });
+      const args = ["card", "post", "--game", fake.state.gameId, "--title", "t", "--body", "b"];
+      assert.equal(await run([...args, "--notify"], deps), 1);
+      assert.match(err.join("\n"), /24 時間に 1 回.*カードは投稿していません/);
+    } finally {
+      fake.server.close();
+    }
+  });
+
+  test("サーバの失敗では、流し直す前に Studio で確かめるよう案内する", async () => {
+    const fake = await startFakeGameRush();
+    fake.state.cardServerError = true;
+    try {
+      const { deps, err } = cliDeps({ GRUSH_TOKEN: fake.state.secret, GRUSH_ORIGIN: fake.origin });
+      const args = ["card", "post", "--game", fake.state.gameId, "--title", "t", "--body", "b"];
+      assert.equal(await run(args, deps), 1);
+      assert.match(err.join("\n"), /投稿されたかどうか分かりません.*Studio/);
+      assert.equal(fake.state.cardBodies.length, 1);
+    } finally {
+      fake.server.close();
+    }
+  });
+
+  test("login --cards でだけ、イベントカードの投稿の権限を求める", {
+    skip: process.platform === "win32",
+  }, async () => {
+    const fake = await startFakeGameRush();
+    try {
+      /** @type {string[]} */
+      const requested = [];
+      const { deps, err } = cliDeps(
+        {},
+        {
+          openBrowser: async (/** @type {string} */ url) => {
+            const params = new URL(url).searchParams;
+            requested.push(String(params.get("scopes")));
+            fake.state.challenge = String(params.get("code_challenge"));
+            fake.state.redirectUri = String(params.get("redirect_uri"));
+            const back = new URL(fake.state.redirectUri);
+            back.searchParams.set("code", "c".repeat(43));
+            back.searchParams.set("state", String(params.get("state")));
+            await fetch(back);
+          },
+        },
+      );
+      assert.equal(await run(["login", "--origin", fake.origin], deps), 0, err.join("\n"));
+      assert.equal(
+        await run(["login", "--cards", "--origin", fake.origin], deps),
+        0,
+        err.join("\n"),
+      );
+      assert.deepEqual(requested, [
+        LOGIN_SCOPES.join(","),
+        [...LOGIN_SCOPES, "event-cards:write"].join(","),
+      ]);
+    } finally {
+      fake.server.close();
+    }
+  });
+
+  test("送る前に、引数の誤りと保存したトークンの権限の不足を断る", {
+    skip: process.platform === "win32",
+  }, async () => {
+    const { deps, err } = cliDeps({});
+    deps.fetch = () => {
+      throw new Error("送らない");
+    };
+    const gameId = "11111111-2222-4333-8444-555555555555";
+    const cases = [
+      [["card"], /grush card post/],
+      [["card", "post", "--title", "t", "--body", "b"], /--game/],
+      [["card", "post", "--game", gameId, "--body", "b"], /--title/],
+      [["card", "post", "--game", gameId, "--title", "t"], /--body/],
+      [
+        ["card", "post", "--game", gameId, "--title", "t", "--body", "b", "--body-file", "x"],
+        /どちらか一方/,
+      ],
+      [
+        ["card", "post", "--game", gameId, "--title", "t", "--body", "b", "--kind", "patch"],
+        /--kind/,
+      ],
+      [
+        ["card", "post", "--game", gameId, "--title", "t", "--body", "b", "--notify=false"],
+        /--notify に値は付けられません/,
+      ],
+      [
+        [
+          "card",
+          "post",
+          "--game",
+          gameId,
+          "--title",
+          "t",
+          "--body",
+          "b",
+          "--starts-at",
+          "2027-01-01",
+        ],
+        /--kind event/,
+      ],
+    ];
+    for (const [args, pattern] of cases) {
+      err.length = 0;
+      assert.equal(await run(/** @type {string[]} */ (args), deps), 1, String(args));
+      assert.match(err.join("\n"), /** @type {RegExp} */ (pattern));
+    }
+
+    saveCredentials(deps.host, {
+      origin: "https://gamerush.jp",
+      token: `grush_pat_${"a".repeat(43)}`,
+      preview: "aaaaaa",
+      clientName: "GameRush CLI",
+      expiresAt: "2099-01-01T00:00:00.000Z",
+      scopes: LOGIN_SCOPES,
+      gameIds: null,
+    });
+    err.length = 0;
+    assert.equal(
+      await run(["card", "post", "--game", gameId, "--title", "t", "--body", "b"], deps),
+      1,
+    );
+    assert.match(err.join("\n"), /event-cards:write.*grush login --cards/);
   });
 });
 

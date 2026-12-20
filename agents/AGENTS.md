@@ -62,5 +62,6 @@ GameRush（https://gamerush.jp）は、ブラウザで動くゲームを縦の�
 | [http-api-builds.md](docs/http-api-builds.md) | ビルドを API で上げるとき（ファイルの一覧・送信・完了） |
 | [http-api-leaderboards-analytics.md](docs/http-api-leaderboards-analytics.md) | ランキングの定義を API で宣言するとき・アナリティクスの数字を API で読むとき |
 | [http-api-shop.md](docs/http-api-shop.md) | 販売するアイテムの商品を API で登録・変更するとき |
+| [http-api-event-cards.md](docs/http-api-event-cards.md) | アップデートやイベントのお知らせのカードを API や grush card post で投稿するとき |
 
 載せられるゲームと審査の考え方は、ゲーム掲載ポリシー（https://gamerush.jp/import-policy）にあります。

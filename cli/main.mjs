@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { installAgentDocs } from "./agents.mjs";
 import { CliError, PRODUCTION_ORIGIN, canonicalOrigin } from "./api.mjs";
+import { CARD_KINDS, CARD_SCOPE, postCard, readCardBody } from "./card.mjs";
 import {
   clearCredentials,
   credentialsPath,
@@ -10,7 +11,7 @@ import {
   loadCredentials,
   saveCredentials,
 } from "./credentials.mjs";
-import { login } from "./login.mjs";
+import { LOGIN_SCOPES, login } from "./login.mjs";
 import { openBrowser as defaultOpenBrowser } from "./open-browser.mjs";
 import { BUILD_MANIFEST_PATH } from "./rules.mjs";
 import { updateCheckDisabled } from "./releases.mjs";
@@ -52,13 +53,20 @@ export function packageVersion() {
 const HELP = `GameRush CLI（grush）
 
 使い方:
-  grush login [--origin URL]        ブラウザで承認して、トークンを保存する
+  grush login [--cards] [--origin URL]
+                                    ブラウザで承認して、トークンを保存する。
+                                    --cards でイベントカードの投稿（grush card post）の権限も求める
   grush logout                      保存したトークンを消す
   grush whoami                      使うトークンの接続先・権限・期限を表示する（status も同じ）
   grush upload <フォルダ|zip> --game <ゲーム ID> [--origin URL]
                                     既存のゲームへビルドを上げる
   grush upload <フォルダ|zip> --new <タイトル> [--yes] [--origin URL]
                                     ゲームを private で作ってからビルドを上げる
+  grush card post --game <ゲーム ID> --title <タイトル> (--body <本文> | --body-file <ファイル>)
+                  [--kind update|event|news] [--starts-at 日時] [--ends-at 日時] [--notify]
+                  [--origin URL]
+                                    ゲームの概要にイベントカードを投稿する（既定の種類は update）。
+                                    --notify でお気に入りに登録している人へ通知する
   grush agents [プロジェクトのフォルダ]
                                     AI エージェント向けの GameRush の文書を .gamerush/ に入れ、
                                     AGENTS.md（と、あれば CLAUDE.md）から指す（既定は今のフォルダ）
@@ -95,6 +103,9 @@ function parseArgs(args, spec) {
     const kind = spec[name];
     if (!kind) throw new CliError(`知らないオプションです: --${name}（grush help を参照）`);
     if (kind === "flag") {
+      // --notify=false のような値を黙って捨てて true に読むと、取り消せない操作が走る。
+      if (inline !== undefined)
+        throw new CliError(`--${name} に値は付けられません（付けるか外すかで指定します）。`);
       options[name] = true;
       continue;
     }
@@ -170,10 +181,12 @@ function resolveAuth(deps, originFlag) {
 
 /** @param {string[]} args @param {CliDeps} deps */
 async function commandLogin(args, deps) {
-  const { options } = parseArgs(args, { origin: "value" });
+  const { options } = parseArgs(args, { origin: "value", cards: "flag" });
   const origin = resolveOrigin(options.origin, deps.host, null);
+  // イベントカードの投稿はお気に入りに登録した人へ通知を届ける強い権限なので、求められたときだけ足す。
   const credentials = await login({
     origin,
+    scopes: options.cards === true ? [...LOGIN_SCOPES, CARD_SCOPE] : LOGIN_SCOPES,
     fetch: deps.fetch,
     openBrowser: deps.openBrowser,
     log: deps.out,
@@ -325,6 +338,80 @@ async function commandUpload(args, deps, checkUpdates) {
 }
 
 /** @param {string[]} args @param {CliDeps} deps @param {CheckUpdates} checkUpdates */
+async function commandCard(args, deps, checkUpdates) {
+  const [sub, ...rest] = args;
+  if (sub !== "post") {
+    throw new CliError("grush card post でイベントカードを投稿します（grush help を参照）。");
+  }
+  const { options, positionals } = parseArgs(rest, {
+    game: "value",
+    kind: "value",
+    title: "value",
+    body: "value",
+    "body-file": "value",
+    "starts-at": "value",
+    "ends-at": "value",
+    notify: "flag",
+    origin: "value",
+  });
+  if (positionals.length > 0) {
+    throw new CliError(`知らない引数です: ${positionals[0]}（grush help を参照）`);
+  }
+  if (typeof options.game !== "string" || !isGameId(options.game)) {
+    throw new CliError(
+      "--game にゲーム ID を指定してください（Studio のゲームの URL の末尾の ID です）。",
+    );
+  }
+  const kind = typeof options.kind === "string" ? options.kind : "update";
+  if (!CARD_KINDS.includes(kind)) {
+    throw new CliError(`--kind は ${CARD_KINDS.join("・")} のどれかにしてください。`);
+  }
+  const title = typeof options.title === "string" ? options.title.trim() : "";
+  if (title === "") throw new CliError("--title にカードのタイトルを指定してください。");
+  const body = readCardBody(options);
+  if (body.trim() === "") throw new CliError("カードの本文が空です。");
+  if (
+    (options["starts-at"] !== undefined || options["ends-at"] !== undefined) &&
+    kind !== "event"
+  ) {
+    throw new CliError("--starts-at と --ends-at は --kind event のときだけ指定できます。");
+  }
+  checkUpdates({ kind: "none" });
+
+  const auth = resolveAuth(deps, options.origin);
+  if (auth.scopes && !auth.scopes.includes(CARD_SCOPE)) {
+    throw new CliError(
+      `保存したトークンに権限（${CARD_SCOPE}）がありません。grush login --cards でログインし直してください。`,
+    );
+  }
+
+  const notify = options.notify === true;
+  const result = await postCard({
+    fetch: deps.fetch,
+    origin: auth.origin,
+    token: auth.token,
+    gameId: options.game,
+    draft: {
+      kind,
+      title,
+      body,
+      ...(typeof options["starts-at"] === "string" ? { startsAt: options["starts-at"] } : {}),
+      ...(typeof options["ends-at"] === "string" ? { endsAt: options["ends-at"] } : {}),
+      notify,
+    },
+  });
+  deps.out("イベントカードを投稿しました。");
+  deps.out(`カード ID: ${result.cardId}`);
+  deps.out(`Studio:    ${result.studioUrl}`);
+  deps.out(
+    notify
+      ? "お気に入りに登録している人へ、順に通知を届けます。"
+      : "通知は送っていません。編集と削除は、上の Studio のゲームのページの「イベントカード」で行ってください。",
+  );
+  return 0;
+}
+
+/** @param {string[]} args @param {CliDeps} deps @param {CheckUpdates} checkUpdates */
 async function commandAgents(args, deps, checkUpdates) {
   const { positionals } = parseArgs(args, {});
   if (positionals.length > 1) {
@@ -446,6 +533,8 @@ export async function run(argv, deps) {
         return await commandWhoami(rest, deps, checkUpdates);
       case "upload":
         return await commandUpload(rest, deps, checkUpdates);
+      case "card":
+        return await commandCard(rest, deps, checkUpdates);
       case "agents":
         return await commandAgents(rest, deps, checkUpdates);
       case "update":

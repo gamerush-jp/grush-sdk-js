@@ -79,6 +79,17 @@ const CODE_MESSAGES = {
   "build.achievementImageInvalid": "トロフィーの報酬の画像は GIF か WebP にしてください: {path}",
   "build.achievementImageSize":
     "トロフィーの報酬の画像は {width}×{height} ピクセルにしてください: {path}",
+  "eventCard.kindInvalid": "カードの種類は update・event・news のどれかにしてください。",
+  "eventCard.titleInvalid": "カードのタイトルは 1〜60 文字にしてください（改行は空白になります）。",
+  "eventCard.bodyInvalid": "カードの本文は 1〜2000 文字にしてください。",
+  "eventCard.periodInvalid":
+    "イベントの期間を読めません。日時は ISO 8601（例: 2027-01-10T12:00:00+09:00）で書き、終了を開始より前にしないでください。",
+  "eventCard.limitReached":
+    "1つのゲームに置けるイベントカードは {max} 枚までです。Studio で古いカードを消してから投稿してください。",
+  "eventCard.notifyUnavailable":
+    "このゲームは今は通知できません（一覧か限定公開で遊べるゲームだけが通知できます）。カードは投稿していません。",
+  "eventCard.notifyCooldown":
+    "通知はゲームごとに 24 時間に 1 回までで、前の通知を全員へ届け終えるまでも送れません。カードは投稿していません。--notify を外せば通知なしで投稿できます。",
   "post.banned": "このアカウントは運営により利用を停止されているため、投稿できません。",
   "title.required": "タイトルを入力してください。",
   "title.tooManyHashtags": "ハッシュタグはタイトルと説明を合わせて {max} 個までです。",

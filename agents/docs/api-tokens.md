@@ -6,7 +6,7 @@
 <a id="api-tokens"></a>
 ## API トークン
 
-Studio の **API トークン** から資格情報を発行すると、ランキングの宣言・ゲームの作成と設定変更（サムネイル・実況ポリシー・公開設定など）・ビルドのアップロード・アナリティクスの取得・ゲーム内アイテムの商品の登録を HTTP で行えます。CI から流しても構いません。エンドポイントごとの詳細は [API リファレンス](http-api.md) にあります。
+Studio の **API トークン** から資格情報を発行すると、ランキングの宣言・ゲームの作成と設定変更（サムネイル・実況ポリシー・公開設定など）・ビルドのアップロード・アナリティクスの取得・ゲーム内アイテムの商品の登録・イベントカードの投稿を HTTP で行えます。CI から流しても構いません。エンドポイントごとの詳細は [API リファレンス](http-api.md) にあります。
 
 **トークンをゲームのビルドへ入れないでください。ビルドに入れたものは公開したのと同じで、出回った後は取り消せません。**
 
@@ -27,8 +27,9 @@ Studio の **API トークン** から資格情報を発行すると、ランキ
 | `leaderboards:write` | ランキング定義の作成・更新・削除 |
 | `analytics:read` | ゲーム別アナリティクスの取得 |
 | `shop:write` | ゲーム内アイテムの商品の登録と、名前・価格・販売中かの変更（**特権**）と、収益の分け方の読み取り。自分がオーナーか承諾済みの共同制作者のゲームで、運営がオーナーの販売を開いているときだけ。分け方を変えることは API キーではできない |
+| `event-cards:write` | イベントカードの投稿と、お気に入りに登録している人への通知（**特権**）。編集・削除・画像の差し替えは API キーではできない |
 
-特権の4つは、作品そのものを増やす・差し替える・プレイヤーに見える姿を変える権限と、売り物の値段を変える権限です。発行画面と承認画面で印が付くので、渡す相手をよく確かめてください。
+特権の5つは、作品そのものを増やす・差し替える・プレイヤーに見える姿を変える権限と、売り物の値段を変える権限と、あなたの名前でプレイヤーへ通知を届ける権限です。発行画面と承認画面で印が付くので、渡す相手をよく確かめてください。
 
 ```bash
 curl -X PUT "https://gamerush.jp/api/games/$GAME_ID/leaderboards/high_score" \
@@ -48,7 +49,7 @@ curl -X PUT "https://gamerush.jp/api/games/$GAME_ID/leaderboards/high_score" \
 
 Unity を使うなら自分で実装する必要はありません。[Unity Editor からアップロードする](editor-upload.md#editor-upload) の Editor 拡張がこの手順を持っています。ここは自前の CLI やエディタ拡張を書く人向けです。
 
-ターミナルからビルドを上げるなら、[grush-sdk-js](https://github.com/gamerush-jp/grush-sdk-js) に付いている `grush` コマンドもこの手順を持っています。`grush login` でブラウザ承認してトークンを保存し、`grush upload <フォルダか zip> --game <ゲーム ID>` で上げます（`--new <タイトル>` なら `private` のゲームを作ってから上げます）。Node.js 20 以上で `npx -p github:gamerush-jp/grush-sdk-js grush login` のように動かせ、CI では Studio で発行したトークンを環境変数 `GRUSH_TOKEN` に入れて使えます。フォルダの中身をそのまま上げるので、Unity と Godot のビルドを GameRush のプレイヤーで起動させるには Editor 拡張か Studio から上げてください。`grush update` は、プロジェクトに入っている SDK（Unity の `Packages/manifest.json` の版、Godot の `addons/grush_sdk/`、JavaScript の `grush-sdk.js`）を最新のリリースに上げます。`grush upload` などは、CLI や SDK の版が最新のリリースより古いと警告を出します。使い方はリポジトリの README にあります。
+ターミナルからビルドを上げるなら、[grush-sdk-js](https://github.com/gamerush-jp/grush-sdk-js) に付いている `grush` コマンドもこの手順を持っています。`grush login` でブラウザ承認してトークンを保存し、`grush upload <フォルダか zip> --game <ゲーム ID>` で上げます（`--new <タイトル>` なら `private` のゲームを作ってから上げます）。Node.js 20 以上で `npx -p github:gamerush-jp/grush-sdk-js grush login` のように動かせ、CI では Studio で発行したトークンを環境変数 `GRUSH_TOKEN` に入れて使えます。フォルダの中身をそのまま上げるので、Unity と Godot のビルドを GameRush のプレイヤーで起動させるには Editor 拡張か Studio から上げてください。`grush card post --game <ゲーム ID> --title <タイトル> --body <本文>` はイベントカードを投稿し、`--notify` を付けるとお気に入りに登録している人へ通知します（投稿の権限は `grush login --cards` で求めます）。`grush update` は、プロジェクトに入っている SDK（Unity の `Packages/manifest.json` の版、Godot の `addons/grush_sdk/`、JavaScript の `grush-sdk.js`）を最新のリリースに上げます。`grush upload` などは、CLI や SDK の版が最新のリリースより古いと警告を出します。使い方はリポジトリの README にあります。
 
 手元でループバックのサーバを立てて `/studio/authorize` を開き、承認後に戻ってきたコードを交換します（[RFC 8252](https://www.rfc-editor.org/rfc/rfc8252) + PKCE）。手順とパラメータは [API リファレンスの loopback 承認](api-tokens.md#loopback) にあります。
 

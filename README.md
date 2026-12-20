@@ -17,7 +17,7 @@ git submodule add https://github.com/gamerush-jp/grush-sdk-js.git vendor/grush-s
 ```
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.37.0/grush-sdk.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.38.0/grush-sdk.js"></script>
 ```
 
 CDN から読むときは版を固定すること（`@main` だと、アップロード済みのビルドの挙動が後から変わる）。
@@ -56,7 +56,7 @@ CDN から読むときは版を固定すること（`@main` だと、アップ�
 型（`grush-sdk.d.ts`）が入っているので、別のパッケージは要らない。npm には出していないので、GitHub から版を固定して入れる。
 
 ```bash
-npm install github:gamerush-jp/grush-sdk-js#v0.37.0
+npm install github:gamerush-jp/grush-sdk-js#v0.38.0
 ```
 
 ```ts
@@ -789,7 +789,7 @@ const launched = await GRush.launch.get(); // launched.value.invite は { mode: 
 
 ## CLI でアップロード
 
-ターミナルから GameRush へビルドを上げる `grush` コマンドが付いている。Node.js 20 以上で動き、依存は無い。npm には出していないので、GitHub から直接実行する（`-p` の後は版のタグでもよい）。
+ターミナルから GameRush へビルドを上げ、イベントカードを投稿する `grush` コマンドが付いている。Node.js 20 以上で動き、依存は無い。npm には出していないので、GitHub から直接実行する（`-p` の後は版のタグでもよい）。
 
 ```bash
 npx -p github:gamerush-jp/grush-sdk-js grush login
@@ -800,15 +800,16 @@ npx -p github:gamerush-jp/grush-sdk-js grush upload ./dist --game <ゲーム ID>
 
 | コマンド | 内容 |
 |---|---|
-| `grush login [--origin URL]` | 既定のブラウザで GameRush の承認画面を開き、承認するとトークンを保存する。開かないときは表示された URL を開く。5 分で時間切れ |
+| `grush login [--cards] [--origin URL]` | 既定のブラウザで GameRush の承認画面を開き、承認するとトークンを保存する。開かないときは表示された URL を開く。5 分で時間切れ。`--cards` でイベントカードの投稿の権限も求める |
 | `grush upload <フォルダ\|zip> --game <ゲーム ID>` | 既存のゲームへビルドを上げる。ゲーム ID は Studio のゲームの URL の末尾 |
 | `grush upload <フォルダ\|zip> --new <タイトル> [--yes]` | ゲームを `private` で作ってからビルドを上げる。作る前に、利用規約への同意と素材の権利の確認を聞く（CI など対話できないところでは、確認した上で `--yes` を付ける） |
+| `grush card post --game <ゲーム ID> --title <タイトル> (--body <本文> \| --body-file <ファイル>) [--kind update\|event\|news] [--starts-at 日時] [--ends-at 日時] [--notify]` | ゲームの概要にイベントカードを投稿する（下の「イベントカードを投稿する」） |
 | `grush whoami`（`status`） | 使うトークンの接続先・権限・期限 |
 | `grush logout` | 保存したトークンを消す |
 | `grush agents [フォルダ]` | AI エージェント向けの文書をプロジェクトへ入れる（下の「AI エージェント向けの文書」） |
 | `grush update [フォルダ] [--yes] [--to vX.Y.Z] [--dry-run]` | プロジェクトの GameRush SDK を最新のリリースへ上げる（下の「SDK を上げる」） |
 
-- ログインで求める権限は Unity の Editor 拡張と同じ（`games:read`・`games:create`・`builds:write`・`leaderboards:read`・`leaderboards:write`）。トークンの期限は 90 日で、切れたら `grush login` し直す
+- ログインで求める権限は Unity の Editor 拡張と同じ（`games:read`・`games:create`・`builds:write`・`leaderboards:read`・`leaderboards:write`）。`--cards` を付けると、イベントカードの投稿（`event-cards:write`）も求める。トークンの期限は 90 日で、切れたら `grush login` し直す
 - トークンは `%APPDATA%\GameRush\cli-token.json` / `~/Library/Application Support/GameRush/cli-token.json` / `$XDG_CONFIG_HOME/gamerush/cli-token.json`（無ければ `~/.config/gamerush/`）に、本人だけが読める権限で置く。本人だけに絞れないときは保存しない
 - `grush logout` は手元のファイルを消すだけで、トークンは期限まで有効なまま。もう使わないなら Studio の **API トークン** から失効させる
 - 環境変数 `GRUSH_TOKEN` に Studio で発行した API トークン（`grush_pat_…`）を入れると、保存したトークンの代わりにそれを使う。CI はこちらを使う。`GRUSH_ORIGIN` で接続先を変えられる
@@ -817,7 +818,23 @@ npx -p github:gamerush-jp/grush-sdk-js grush upload ./dist --game <ゲーム ID>
 - 一番上の `grush.json` はビルドと一緒に上がり、ランキングとトロフィーの定義として反映される（書式は SDK ガイドのランキングとトロフィー）。反映できなかったトロフィーは、key と理由を表示する
 - Unity と Godot のビルドを GameRush のプレイヤーで起動させるには、Unity の Editor 拡張か Studio から上げる。CLI は `index.html` をそのまま使う
 - 公開の設定と審査の申請は Studio で行う
-- `grush upload`・`grush agents`・`grush whoami`・`grush update` は、grush と使っている SDK が最新のリリースより古ければ、標準エラー出力に 1 行のお知らせを出す（コマンドは止めない）。SDK の版は、`upload` ではビルドの JavaScript に残る SDK の注記から、`agents` ではプロジェクトから読む。Unity と Godot の書き出しには SDK の版が残らないので、ビルドでは見ない。調べた最新の版はトークンと同じフォルダの `version-check.json` に 24 時間控え、調べられないときは何も出さない。環境変数 `GRUSH_NO_UPDATE_CHECK=1` で止められる
+- `grush upload`・`grush card post`・`grush agents`・`grush whoami`・`grush update` は、grush と使っている SDK が最新のリリースより古ければ、標準エラー出力に 1 行のお知らせを出す（コマンドは止めない）。SDK の版は、`upload` ではビルドの JavaScript に残る SDK の注記から、`agents` ではプロジェクトから読む。Unity と Godot の書き出しには SDK の版が残らないので、ビルドでは見ない。調べた最新の版はトークンと同じフォルダの `version-check.json` に 24 時間控え、調べられないときは何も出さない。環境変数 `GRUSH_NO_UPDATE_CHECK=1` で止められる
+
+### イベントカードを投稿する
+
+`grush card post` は、Studio のゲームの「イベントカード」と同じカードを投稿する。リリースの CI で、ビルドを上げた後にアップデートのお知らせを出すのに使える。
+
+```bash
+grush upload ./dist --game <ゲーム ID>
+grush card post --game <ゲーム ID> --title "Ver 1.2 を公開しました" --body-file release-notes.txt --notify
+```
+
+- `--kind` は `update`（アップデート。既定）・`event`（イベント）・`news`（お知らせ）。`--starts-at` と `--ends-at`（ISO 8601 の日時。どちらも任意）は `event` のときだけ
+- タイトルは 60 文字、本文は 2000 文字まで。`--body-file` は UTF-8 で読み、末尾の改行を落とす
+- `--notify` を付けると、ゲームをお気に入りに登録している人へ通知する。通知できるのは一覧か限定公開で遊べるゲームだけで、ゲームごとに 24 時間に 1 回まで。通知できないときは、カードも投稿しない
+- 失敗しても送り直さない（同じカードを2枚作らないため）。接続が切れたときやサーバの失敗では、カードができたか分からないので、流し直す前に Studio で確かめる
+- トークンの権限 `event-cards:write` が要る。手元では `grush login --cards` でログインする。CI の `GRUSH_TOKEN` は、Studio の **API トークン** で `event-cards:write` を選んで発行する
+- 編集・削除・画像は Studio で行う
 
 ## SDK を上げる
 
