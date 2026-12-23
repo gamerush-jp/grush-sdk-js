@@ -32,6 +32,7 @@
 | `PreviewRequired` | 確認用の表示を購読せずに、他プレイヤーの公開状態を読もうとした（[確認用の表示](player-state.md#player-state-preview)）。購読すれば通る |
 | `NotificationNotFound` | Studio で定めていない名前の通知を予約・取り消そうとした（[通知を予約する](notifications.md#notifications)） |
 | `AchievementNotFound` | Studio で定めていないか、無効にした名前のトロフィーを獲得しようとした（[トロフィー](achievements.md#achievements)） |
+| `RewardNotFound` | Studio で定めていない名前のログインボーナスを受け取るか、状態を読もうとした（[ログインボーナス](rewards.md#rewards)）。JavaScript だけにある |
 
 JavaScript には、クラウドセーブの版ずれ（`baseRevision` の不一致）を表す `conflict` もあります。部屋の `error` の `code` と `close` の `reason` は、この一覧とは別の文字列で、どの SDK でも同じ綴りのまま届きます。
 
@@ -64,6 +65,7 @@ GameRush は、メソッドごとに続けて呼べる回数と、1 回分が戻
 | 通知の予約・取り消し | 5 回 | 2 秒 |
 | トロフィーの獲得 | 5 回 | 2 秒 |
 | トロフィーの一覧 | 2 回 | 5 秒 |
+| ログインボーナスの受け取り・状態 | 5 回 | 2 秒 |
 | 画面の向き | 5 回 | 0.5 秒 |
 
 - 表に無いメソッドにも、同じ形の上限があります。

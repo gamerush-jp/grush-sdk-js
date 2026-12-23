@@ -4,6 +4,7 @@ import { createMockAchievements } from "./mock-achievements.js";
 import { createMockLeaderboards } from "./mock-leaderboards.js";
 import { achievementLocaleOf, MANIFEST_PATH, parseManifest } from "./mock-manifest.js";
 import { createMockNet, lobbyQueriesOf } from "./mock-net.js";
+import { createMockRewards } from "./mock-rewards.js";
 import { createMockShop } from "./mock-shop.js";
 import { MOCK_RIVALS, createMockSocial } from "./mock-social.js";
 import { motionReadingOf, orientationReadingOf } from "./normalize.js";
@@ -15,8 +16,8 @@ export const MOCK_ANALYTICS_MAX_EVENTS = 200;
 // The newest protocol the mock implements (playerState.onPreview needs 10, shop needs 12, invites need 13,
 // lotteries in the shop need 15, the sign-in prompt and the server time need 16, notifications need 17, the profile
 // of a player from the room needs 18, achievements need 19, a lottery's multi-draw needs 20, motion needs 21,
-// the lobby counts need 22).
-const MOCK_PROTOCOL_VERSION = 23;
+// the lobby counts need 22, turning the screen needs 23, login bonuses need 24).
+const MOCK_PROTOCOL_VERSION = 24;
 const MOTION_PERMISSION_STATES = new Set(["granted", "prompt", "denied", "unavailable"]);
 // The most friends one invite sheet lets the player pick, as in GameRush.
 const INVITE_MAX_RECIPIENTS = 30;
@@ -140,6 +141,7 @@ export function defaultMockConfig() {
     shopLotteryDraw: null,
     notifications: [],
     achievements: [],
+    rewards: [],
   };
 }
 
@@ -358,6 +360,7 @@ export function createMockBackend(config) {
     config,
     locale: () => achievementLocaleOf(mockLocale(config).locale),
   });
+  const rewards = createMockRewards({ config });
   const leaderboards = createMockLeaderboards(() => {
     const { index: _index, ...identity } = localPeerWire(-1);
     return { ...identity, isGuest: !config.signedIn };
@@ -583,7 +586,8 @@ export function createMockBackend(config) {
     if (payload === undefined || payload === null)
       return invalid("Cloud save payload is required.");
     // A save that goes to GameRush is checked in GameRush's order: whether it is JSON, its depth, lone
-    // surrogates, then its size. A device save keeps the payload as it is, so only its size is checked.
+    // surrogates, NUL characters, then its size. A device save keeps the payload as it is, so only its
+    // size is checked.
     if (config.signedIn) {
       const jsonError = gameJsonError(payload, "Cloud save payload");
       if (jsonError) return invalid(jsonError);
@@ -714,6 +718,8 @@ export function createMockBackend(config) {
     "notifications.cancel": (p) => notificationSchedule(p.key, false),
     "achievements.unlock": achievements.handlers.unlock,
     "achievements.list": achievements.handlers.list,
+    "rewards.claim": rewards.handlers.claim,
+    "rewards.getStatus": rewards.handlers.getStatus,
     "leaderboard.list": () => ok(leaderboards.list()),
     "leaderboard.submit": (p) =>
       fromBoard(leaderboards.submit(p.key, p.value, p.metadata, p.operationId), (o) => o.result),
@@ -844,6 +850,7 @@ export function createMockBackend(config) {
     addPeer: (displayName, avatarUrl) => net.addPeer(displayName, avatarUrl),
     removePeer: (peer) => net.removePeer(peer),
     raiseRoomError: (code, message) => net.raiseError(code, message),
+    resetReward: rewards.resetReward,
     analyticsEvents: () => structuredClone(analyticsEvents),
     setMotionPermission(state) {
       if (!MOTION_PERMISSION_STATES.has(state)) return false;
@@ -868,6 +875,7 @@ export function createMockBackend(config) {
       localSaves.clear();
       notificationStates.clear();
       achievements.reset();
+      rewards.reset();
       analyticsEvents = [];
       analyticsWarned.clear();
       myState = null;

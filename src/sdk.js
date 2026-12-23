@@ -25,6 +25,8 @@ import {
   playerStateOf,
   notificationScheduleOf,
   peerProfileResultOf,
+  rewardClaimOf,
+  rewardStatusOf,
   screenAngleOf,
   serverTimeOf,
   shareResultOf,
@@ -43,7 +45,7 @@ import {
 import { CODES, failure, ok, unsupported } from "./result.js";
 import { createRoom } from "./room.js";
 
-export const VERSION = "0.39.0";
+export const VERSION = "0.40.0";
 const REQUIRED_PROTOCOL_VERSION = 1;
 const PLAYER_STATE_PROTOCOL_VERSION = 2;
 const SHARE_PROTOCOL_VERSION = 3;
@@ -88,6 +90,8 @@ const MOTION_PROTOCOL_VERSION = 21;
 const LOBBY_PROTOCOL_VERSION = 22;
 // screen.setOrientation. Older runtimes cannot turn the game sideways on a phone held upright.
 const SCREEN_PROTOCOL_VERSION = 23;
+// rewards.claim and getStatus. Older runtimes cannot reach the login bonuses the author defined.
+const REWARDS_PROTOCOL_VERSION = 24;
 // The sku rule GameRush applies when the author registers a product. A sku that cannot exist is rejected
 // here instead of reaching GameRush.
 const SHOP_SKU_PATTERN = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
@@ -512,6 +516,22 @@ export function createGRush(options = {}) {
       ),
   };
 
+  // GameRush decides whether the bonus of the current period is still there, with its own clock. What the bonus is,
+  // and granting it, is up to the game.
+  const rewards = {
+    claim(key, options) {
+      const error = optionsError(options, "Claim");
+      if (error) return error;
+      const params = { key };
+      // null counts as no operationId, as on GameRush. Anything else is passed on, so a value that cannot be used
+      // is refused instead of the claim going out without it.
+      if (options?.operationId != null) params.operationId = options.operationId;
+      return mapped("rewards.claim", params, required(rewardClaimOf), REWARDS_PROTOCOL_VERSION);
+    },
+    getStatus: (key) =>
+      mapped("rewards.getStatus", { key }, required(rewardStatusOf), REWARDS_PROTOCOL_VERSION),
+  };
+
   // A GameRush older than protocol 5 does not know `fallback`. The option is dropped there instead of
   // failing the call, so signed-in players keep saving to the cloud as before.
   function withFallback(params, extra) {
@@ -747,6 +767,7 @@ export function createGRush(options = {}) {
     time,
     notifications,
     achievements,
+    rewards,
     leaderboards,
     playerState,
     inbox,

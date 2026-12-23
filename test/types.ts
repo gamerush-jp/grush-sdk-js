@@ -3,8 +3,12 @@ import GRush, {
   type GRushAchievement,
   type GRushJoinOptions,
   type GRushMessage,
+  type GRushMockReward,
   type GRushMotionPermission,
   type GRushMotionReading,
+  type GRushRewardClaimResult,
+  type GRushRewardClaimStatus,
+  type GRushRewardStatus,
   type GRushRoom,
   type GRushRoomTopology,
   type GRushScreenAngle,
@@ -162,6 +166,23 @@ async function useSdk(): Promise<void> {
   void listed[0]?.rewardKind;
   // @ts-expect-error unlock takes the key of the achievement.
   await GRush.achievements.unlock();
+  const mockReward: GRushMockReward = { key: "daily-bonus", period: "daily", resetHour: 5 };
+  GRush.mock.config.rewards = [mockReward, { key: "welcome", period: "once" }];
+  const claimed = await GRush.rewards.claim("daily-bonus", { operationId: "op-1" });
+  const claim: GRushRewardClaimResult | null = claimed.value;
+  const claimStatus: GRushRewardClaimStatus | null = claim ? claim.status : null;
+  const nextClaimAtMs: number | null = claimed.ok ? claimed.value.nextClaimAtMs : null;
+  if (!claimed.ok && claimed.code === "rewardNotFound") void claimed.message;
+  await GRush.rewards.claim("daily-bonus");
+  const rewardStatus = await GRush.rewards.getStatus("daily-bonus");
+  const status: GRushRewardStatus | null = rewardStatus.value;
+  const claimable: boolean = rewardStatus.ok && rewardStatus.value.claimable;
+  const rewardReset: boolean = GRush.mock.resetReward("daily-bonus");
+  void [claimStatus, nextClaimAtMs, status, claimable, rewardReset];
+  // @ts-expect-error claim takes the key of the login bonus.
+  await GRush.rewards.claim();
+  // @ts-expect-error a login bonus is claimed daily, weekly, monthly or once.
+  GRush.mock.config.rewards = [{ key: "yearly", period: "yearly" }];
 
   const loaded = await GRush.cloudSave.load("default", { fallback: "local" });
   if (loaded.ok && loaded.value) {

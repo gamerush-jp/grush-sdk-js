@@ -292,6 +292,37 @@ export function achievementUnlockOf(raw) {
   return achievement ? { newlyUnlocked: raw.newlyUnlocked, achievement } : null;
 }
 
+const REWARD_CLAIM_STATUSES = new Set(["claimed", "alreadyClaimed"]);
+
+// What a claim and a status have in common. The game grants the bonus and times the next one from these, so an
+// answer with a field that cannot be read is unreadable as a whole rather than filled in.
+function rewardPeriodOf(raw) {
+  if (typeof raw.key !== "string" || typeof raw.periodKey !== "string") return null;
+  const next = raw.nextClaimAtMs;
+  if (next !== null && !Number.isFinite(next)) return null;
+  if (!Number.isInteger(raw.count) || !Number.isInteger(raw.streak)) return null;
+  if (!Number.isFinite(raw.serverTimeMs)) return null;
+  return {
+    periodKey: raw.periodKey,
+    nextClaimAtMs: next,
+    count: raw.count,
+    streak: raw.streak,
+    serverTimeMs: raw.serverTimeMs,
+  };
+}
+
+export function rewardClaimOf(raw) {
+  if (!raw || typeof raw !== "object" || !REWARD_CLAIM_STATUSES.has(raw.status)) return null;
+  const period = rewardPeriodOf(raw);
+  return period ? { key: raw.key, status: raw.status, ...period } : null;
+}
+
+export function rewardStatusOf(raw) {
+  if (!raw || typeof raw !== "object" || typeof raw.claimable !== "boolean") return null;
+  const period = rewardPeriodOf(raw);
+  return period ? { key: raw.key, claimable: raw.claimable, ...period } : null;
+}
+
 export function serverTimeOf(raw) {
   if (!raw || typeof raw !== "object") return null;
   const value = raw.serverTimeMs;

@@ -1,6 +1,6 @@
 # GameRush SDK for JavaScript
 
-GameRush の GameAPI（ランキング・公開プレイヤー状態と相手探し・受信箱・交換所・アイテムの販売・クラウドセーブ・共有・表示言語・起動パラメータ・アナリティクス・リアルタイム対戦）を、素の `index.html` のゲームから呼ぶためのラッパー。バンドラ不要で、script タグ 1 行でも ES Modules の `import` でも使える。使い方の正（投稿が弾かれる条件とエラーコード・API トークン）は [SDK ガイド](https://gamerush.jp/sdk)。
+GameRush の GameAPI（ランキング・公開プレイヤー状態と相手探し・受信箱・交換所・ログインボーナス・アイテムの販売・クラウドセーブ・共有・表示言語・起動パラメータ・アナリティクス・リアルタイム対戦）を、素の `index.html` のゲームから呼ぶためのラッパー。バンドラ不要で、script タグ 1 行でも ES Modules の `import` でも使える。使い方の正（投稿が弾かれる条件とエラーコード・API トークン）は [SDK ガイド](https://gamerush.jp/sdk)。
 
 GameRush はアップロードされた全ビルドへランタイム JS（`window.GRushPlayer` など）を注入している。この SDK はその上に薄く乗り、次の 3 つを足す。
 
@@ -17,7 +17,7 @@ git submodule add https://github.com/gamerush-jp/grush-sdk-js.git vendor/grush-s
 ```
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.39.0/grush-sdk.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.40.0/grush-sdk.js"></script>
 ```
 
 CDN から読むときは版を固定すること（`@main` だと、アップロード済みのビルドの挙動が後から変わる）。
@@ -56,7 +56,7 @@ CDN から読むときは版を固定すること（`@main` だと、アップ�
 型（`grush-sdk.d.ts`）が入っているので、別のパッケージは要らない。npm には出していないので、GitHub から版を固定して入れる。
 
 ```bash
-npm install github:gamerush-jp/grush-sdk-js#v0.39.0
+npm install github:gamerush-jp/grush-sdk-js#v0.40.0
 ```
 
 ```ts
@@ -92,6 +92,8 @@ if (self.ok) console.log(self.value.pseudoId);
 | `GRush.notifications.schedule(key)` / `cancel(key)` | `{ key, scheduled }`（Studio で定めた通知の予約と取り消し。下記） |
 | `GRush.achievements.unlock(key)` | `{ newlyUnlocked, achievement }`（Studio か `grush.json` で定めたトロフィーの獲得。下記） |
 | `GRush.achievements.list()` | トロフィー `{ key, title, description, icon, hidden, unlocked, unlockedAtMs }` の配列（下記） |
+| `GRush.rewards.claim(key, { operationId })` | `{ key, status: "claimed" \| "alreadyClaimed", periodKey, nextClaimAtMs, count, streak, serverTimeMs }`（Studio で定めたログインボーナスの受け取り。下記） |
+| `GRush.rewards.getStatus(key)` | `{ key, claimable, periodKey, nextClaimAtMs, count, streak, serverTimeMs }`（受け取らずに状態を読む。下記） |
 | `GRush.leaderboards.list()` | ランキング定義の配列（定義は Studio かビルドの `grush.json` で作者が宣言する） |
 | `GRush.leaderboards.submit(key, value, { metadata, operationId })` | `{ accepted, updated, value, rank, verified }` |
 | `GRush.leaderboards.top(key, { limit, offset })` / `aroundMe(key, { range })` / `friends(key, { limit })` | `{ key, title, entries, total, verified, ... }` |
@@ -127,7 +129,7 @@ if (self.ok) console.log(self.value.pseudoId);
 | `GRush.net.openPeerProfile(pseudoId)` | `{ status: "closed" }`（部屋の相手のプロフィールを見せてフォローできるようにする。下記） |
 | `GRush.net.lobby([{ mode, maxPeers, topology }, ...])` | `[{ mode, maxPeers, topology, openRooms, waitingPeers }, ...]`（部屋に入る前に、待っている部屋と人の数を読む。下記） |
 
-失敗時の `code` は `unsupported` / `unavailable` / `timeout` / `rateLimited`（`retryAfterMs` 付き）/ `signInRequired` / `consentDeclined` / `invalidParams` / `conflict`（クラウドセーブの版ずれ）/ `previewRequired`（`onPreview` を購読せずに他プレイヤーの公開状態を読んだ）/ `notificationNotFound`（Studio で定めていない通知の `key`）/ `achievementNotFound`（定めていないか無効にしたトロフィーの `key`）/ `internal`。
+失敗時の `code` は `unsupported` / `unavailable` / `timeout` / `rateLimited`（`retryAfterMs` 付き）/ `signInRequired` / `consentDeclined` / `invalidParams` / `conflict`（クラウドセーブの版ずれ）/ `previewRequired`（`onPreview` を購読せずに他プレイヤーの公開状態を読んだ）/ `notificationNotFound`（Studio で定めていない通知の `key`）/ `achievementNotFound`（定めていないか無効にしたトロフィーの `key`）/ `rewardNotFound`（Studio で定めていないログインボーナスの `key`）/ `internal`。
 
 集約が `sum` のランキングへ投稿を再送するときは、必ず同じ `operationId` を渡すこと。渡さないと二重に加算される。
 
@@ -167,11 +169,11 @@ if (self.ok && self.value.isGuest) {
 
 ### サーバの時刻
 
-端末の時計を進めても変わらない、GameRush のサーバの時刻を読む。ログインボーナスや日替わりの判定に使う。
+端末の時計を進めても変わらない、GameRush のサーバの時刻を読む。日替わりの問題やショップの品ぞろえの判定に使う。ログインボーナスは、受け取り済みかの記録と判定も GameRush が持つ `GRush.rewards`（下の「ログインボーナス」）を使う。
 
 ```js
 const now = await GRush.time.getServerTime();
-if (now.ok && isNewDay(lastBonusAt, now.value.serverTimeMs)) giveDailyBonus(now.value.serverTimeMs);
+if (now.ok && isNewDay(lastPuzzleAt, now.value.serverTimeMs)) startDailyPuzzle(now.value.serverTimeMs);
 ```
 
 - `serverTimeMs` は UNIX 時刻のミリ秒。呼ぶたびにサーバへ問い合わせ、往復の時間の半分を足して返す。誤差は往復の時間の半分まで
@@ -224,6 +226,51 @@ if (list.ok) {
 - `unlock` は、定めていないか無効にした `key` が `achievementNotFound`、形の合わない `key`（英小文字・数字・`_`・`-` の 32 文字まで）が `invalidParams`、プレイ中でない間と GameRush が獲得を記録できないときが `unavailable`。2 秒に 1 回より多く呼ぶと（続けて 5 回までは通る）`rateLimited`。`list` は 5 秒に 1 回より多く呼ぶと（続けて 2 回までは通る）`rateLimited`
 - 古い GameRush（`protocolVersion` 19 未満）と GameRush の外では、どちらも `unsupported`
 - モックは `GRush.mock.config.achievements`（既定は空）に置いたトロフィーと `grush.json` で宣言したトロフィーを返し、その `key` の獲得だけを受ける。トーストは出さない（下の「ローカルでの動作確認」）
+
+### ログインボーナス
+
+GameRush の Studio で定めたログインボーナス（名前の `key`・受け取れる間隔・切り替わる時刻）を、ゲームの中から受け取る。受け取り済みかは GameRush がプレイヤーごとにサーバの時計で判定して記録するので、端末の時計を進めても同じ期間に 2 回は受け取れない。渡すもの（コインなど）はゲームが付与する。
+
+GameRush で受け取りが開くのは 2027 年 1 月 12 日の予定。それまでは `claim` も `getStatus` も `unavailable` が返る。Studio での用意と、モックでの動作確認は先にできる。
+
+```js
+// save はゲームのセーブの中身、store はそれを保存して成否を返す関数（クラウドセーブなど）
+let claiming = null; // 受け取りの途中なら、その Promise
+function claimDailyBonus() {
+  // 重ねて呼ばれても、受け取りは1つだけ動かす。同じ ID で重ねて呼ぶと、どちらにも claimed が返る
+  claiming ??= claimAndGrant().finally(() => {
+    claiming = null;
+  });
+  return claiming;
+}
+
+async function claimAndGrant() {
+  // 1. 受け取りの ID を作り、受け取る前にセーブする
+  save.bonusOperationId ??= crypto.randomUUID();
+  if (!(await store(save))) return;
+
+  // 2. 受け取る。失敗したら ID を残し、後で同じ ID で呼び直す
+  const claimed = await GRush.rewards.claim("daily-bonus", { operationId: save.bonusOperationId });
+  if (!claimed.ok) return;
+
+  // 3. 付与して、ID を消した状態と一緒にセーブする
+  if (claimed.value.status === "claimed") save.coins += 100;
+  save.bonusOperationId = null;
+  await store(save);
+}
+```
+
+- **付与するのは `status` が `"claimed"` のときだけ。** 今の期間の分を受け取り済みなら `"alreadyClaimed"` が返る（失敗ではなく `ok` は `true`）
+- 受け取ってから付与をセーブするまでの間にゲームが落ちても、次の起動で保存した `operationId` で呼び直せば、同じ期間の間はもう一度 `"claimed"` が返る。`operationId` を渡さないか、違う値を渡すと `"alreadyClaimed"` になり、付与し損ねる
+- 同じ `operationId` の呼び出しを重ねると、どれにも `"claimed"` が返る。二重に付与しないよう、前の呼び出しが終わって付与をセーブするまで、次を呼ばない
+- 次の期間に入ってから呼び直すと、同じ `operationId` でも次の期間の受け取りになる。前の期間の分は戻らない
+- 受け取れる間隔は毎日・毎週（月曜から）・毎月（1日から）・一度だけ。切り替わる時刻はプレイヤーの地域の時刻で数え、地域が分からなければ日本時間で数える
+- `periodKey` は期間の名前（毎日は `2026-12-23`、毎週は `2026-W52`、毎月は `2026-12`、一度だけは `once`）、`nextClaimAtMs` は次に受け取れるようになる時刻（UNIX 時刻のミリ秒。一度だけのものは `null`）、`count` は受け取った回数、`streak` は続けて受け取っている期間の数。1 つ飛ばすと、`streak` は次の受け取りで 1 に戻る
+- `getStatus` は受け取らずに読む。`claimable` は今受け取れるか。今受け取れるときの `nextClaimAtMs` は `null`、`count` と `streak` は受け取る前の値で、続きが途切れていれば `streak` は 0
+- `claim` を受けるのは、プレイヤーがこのゲームをプレイしている間だけ。フィードでカードを眺めている間（閲覧中のプレビューの間と、プレイしてから閲覧へ戻った後を含む）は `unavailable`。起動した直後には呼ばず、プレイを始めてから呼ぶ。`getStatus` は、カードを眺めている間も読める
+- どちらも、ゲストは `signInRequired`、Studio で定めていない `key` は `rewardNotFound`、形の合わない `key`（英小文字・数字・`_`・`-` の 32 文字まで）は `invalidParams`、それぞれ 2 秒に 1 回より多く呼ぶと（続けて 5 回までは通る）`rateLimited`。`operationId` は 1〜100 文字の文字列で、使えない値は無視せず `invalidParams` で断る
+- 古い GameRush（`protocolVersion` 24 未満）と GameRush の外では `unsupported`。`protocolVersion` が 24 以上でも、GameRush のアプリ側が古いと `unsupported` が返るので、対応しているかは結果で見分ける
+- モックは `GRush.mock.config.rewards`（既定は空）に置いたログインボーナスだけを受ける（下の「ローカルでの動作確認」）
 
 ### クラウドセーブ
 
@@ -528,7 +575,7 @@ if ((await GRush.motion.requestPermission()) === "prompt") {
 
 ### 画面の向き
 
-ゲームの画面を横向きか縦向きに切り替える。起動したときは縦向きなので、横長のゲームは起動したらすぐ呼ぶ。
+ゲームの画面を横向きか縦向きに切り替える。
 
 ```js
 function fit() {
@@ -541,13 +588,14 @@ fit();
 await GRush.screen.setOrientation("landscape"); // 縦向きに戻すときは "portrait"
 ```
 
+- 呼ぶまでの向きは、作品の基準解像度（Studio で入力した値。空欄なら `index.html` の最初の `<canvas>` の寸法）が横長なら横向き、それ以外は縦向き。空欄で、見出しやボタンなどの HTML の部品で画面を組んだゲームは、縦向きで始まる。思った向きで始まらないときは、起動したらすぐ呼ぶか、Studio で基準解像度を入力する
 - 横向きにすると、GameRush はスマートフォンを縦に持っている間、ゲームの画面を時計回りに 90 度回す。プレイヤーは端末を反時計回りに倒し、横に持って遊ぶ。画面の下にあった GameRush の帯は、縦に持ったときと同じ端に残る
 - 端末を横に倒して画面がもう横長になっている間と、パソコンでは回さない。パソコンの縦長の窓では、横長のゲームが窓の幅に合わせて小さく見える
 - 結果の `orientation` は受け取った向きで、画面が回ったかどうかではない。画面の形は `innerWidth` と `innerHeight` で見る
-- 向きを覚えるのはゲームが動いている間だけで、開き直すと縦向きへ戻る。遊びの途中で何度切り替えてもよい（メニューは縦、本編は横など）
+- 向きを覚えるのはゲームが動いている間だけで、開き直すと始めの向きに戻る。遊びの途中で何度切り替えてもよい（メニューは縦、本編は横など）
 - 閲覧中のプレビューの間も効き、カードの中のゲームが横向きになる
 - タッチの座標・`innerWidth`・`GRush.motion` の値は、回った後の画面の軸で届くので、ゲームの側で直さない
-- ほかの値は `invalidParams`、0.5 秒に 1 回より多く呼ぶと（続けて 5 回までは通る）`rateLimited`、`protocolVersion` 23 未満の GameRush と GameRush の外では `unsupported`
+- ほかの値は `invalidParams`、0.5 秒に 1 回より多く呼ぶと（続けて 5 回までは通る）`rateLimited`、`protocolVersion` 23 未満の GameRush と GameRush の外では `unsupported`。`protocolVersion` が 23 以上でも、GameRush のアプリ側が古いと `unsupported` が返るので、対応しているかは結果で見分ける
 - モックは画面を回さず、受け取った向きを返す
 
 ### アナリティクス
@@ -715,9 +763,9 @@ if (GRush.backend === "mock") {
 
 モックの部屋は1つなので、`roomCode` を渡さない `join` は次のように働く。今の部屋と定員か形が違うとき、今の部屋が `roomCode` を渡した `join` で作った部屋のとき（GameRush の自動の振り分けは、部屋コードで作った部屋を空きがあっても選ばない）、今の部屋の人数が `targetRoomSize`（部屋の人数の上限のほうが小さければその上限）以上のときは、`addPeer` で作った相手を外して `MOCKROOM2`、`MOCKROOM3` … の新しい部屋で始める。それ以外は今の部屋へ入る。`roomCode` を渡した `join` は、定員か形が今の部屋と違えば、`roomCode` が今の部屋の部屋コードなら `invalidParams`、ほかの部屋コードなら `addPeer` で作った相手を外して新しい部屋で始める。定員と形が同じなら、違う `roomCode` でも今の部屋へ入り、`addPeer` の相手も残る（GameRush では、違う部屋コードの部屋は相手の居ない別の部屋）。今の部屋と違う `roomCode` で入った部屋は、`roomCode` で作った部屋として扱う。外された相手の `send` はどこへも届かない。部屋数の上限は無いので、GameRush で新しい部屋を作れないときの振り分けは再現しない。
 
-モックは実サーバと同じ縛り（宣言していない key への投稿・値域外・int の枠への小数・公開プレイヤー状態の 4KB と base64 らしい文字列・公開プレイヤー状態とクラウドへ保存するクラウドセーブの、3000 段を超える入れ子と対になっていないサロゲート・ランキングの metadata の同じ誤りと、対になっていないサロゲートを含む operationId・ゲストのクラウドセーブと通報・部屋コードの形式）で弾く。有効プレイ 10 秒未満の投稿と投稿頻度の上限は再現しない。`signedIn: false` のとき `fallback: "local"` 付きのクラウドセーブは、モックの中の端末の保存先に読み書きし（`reset()` で消える）、`signedIn` を `true` に戻すとクラウドへ書けるようになる。共有は確認シートを出さず、`shareStatus`（既定 `"opened"`）をそのまま返す。`launchParams` は GameRush と同じ制限で確かめ、合わなければ `invalidParams`。本文と画像の検査はしないので、弾かれる本文は GameRush 上で確かめる。
+モックは実サーバと同じ縛り（宣言していない key への投稿・値域外・int の枠への小数・公開プレイヤー状態の 4KB と base64 らしい文字列・公開プレイヤー状態とクラウドへ保存するクラウドセーブの、3000 段を超える入れ子と対になっていないサロゲートと NUL（U+0000）・ランキングの metadata の同じ誤りと、対になっていないサロゲートか NUL を含む operationId・ゲストのクラウドセーブと通報・部屋コードの形式）で弾く。有効プレイ 10 秒未満の投稿と投稿頻度の上限は再現しない。`signedIn: false` のとき `fallback: "local"` 付きのクラウドセーブは、モックの中の端末の保存先に読み書きし（`reset()` で消える）、`signedIn` を `true` に戻すとクラウドへ書けるようになる。共有は確認シートを出さず、`shareStatus`（既定 `"opened"`）をそのまま返す。`launchParams` は GameRush と同じ制限で確かめ、合わなければ `invalidParams`。本文と画像の検査はしないので、弾かれる本文は GameRush 上で確かめる。
 
-アナリティクスのモックは、GameRush と同じ検査をして、通ったイベントを1件ずつコンソールに出し、直近の 200 件を `GRush.mock.analyticsEvents()` で返す（`reset()` で空になる）。弾いたイベントは、GameRush と同じく理由ごとに1回だけコンソールに警告する（`reset()` でまた出る）。どこへも送らない。遊び始めるまでの 30 件の溜め・本体の上限・同じステップを最初の1回だけ残す扱い・セッションあたりの上限は再現しないので、モックでは `true` の分がすべて記録に残る。モックが名乗る `protocolVersion` は 22。
+アナリティクスのモックは、GameRush と同じ検査をして、通ったイベントを1件ずつコンソールに出し、直近の 200 件を `GRush.mock.analyticsEvents()` で返す（`reset()` で空になる）。弾いたイベントは、GameRush と同じく理由ごとに1回だけコンソールに警告する（`reset()` でまた出る）。どこへも送らない。遊び始めるまでの 30 件の溜め・本体の上限・同じステップを最初の1回だけ残す扱い・セッションあたりの上限は再現しないので、モックでは `true` の分がすべて記録に残る。モックが名乗る `protocolVersion` は 24。
 
 相手探し・受信箱・交換所のモックは、`GRush.mock.rivals` の 3 人の相手を持つ。相手はそれぞれ rating 付きの公開プレイヤー状態を持ち、届いたメッセージを同じ `kind` と `payload` で送り返す。はじめと `reset()` の後は、最初の相手からのメッセージ1通と、相手の受付中の出品を2件持つ。payload・offer・want・give の形、`operationId` での冪等、受付中の出品の上限、受諾の `outcome`、`pending` と `ack` は GameRush と同じ規則で動く。通報を承諾すると（`confirmInboxReport` / `confirmTradeReport`、既定 `true`）相手をブロックし、その相手のメッセージと出品は見えなくなる。
 
@@ -778,6 +826,19 @@ GRush.mock.config.achievements = [
 await GRush.achievements.unlock("first_clear"); // { newlyUnlocked: true, achievement: { key: "first_clear", unlocked: true, ... } }
 await GRush.achievements.unlock("first_clear"); // 獲得済みなので { newlyUnlocked: false, ... }
 await GRush.achievements.list(); // secret_room は獲得するまで title と description が null
+```
+
+ログインボーナスのモックは、`GRush.mock.config.rewards`（既定は空）に置いたものを、Studio で定めたログインボーナスに見立てる。`period` は `"daily"`・`"weekly"`・`"monthly"`・`"once"`、`resetHour` は期間が切り替わる時刻の時（0〜23 の整数）で、省くと 0。GameRush で作れないもの（形が合わないもの、前のものと同じ `key` のもの、10 件を超えた分）は外す。`claim` と `getStatus` は GameRush と同じ順で、形の合わない `key` と `operationId` を `invalidParams`、`signedIn: false` を `signInRequired`、置いていない `key` を `rewardNotFound` で断る。期間は端末の時計と端末の地域で数えるので、次の期間は端末の時計を進めて試せる（GameRush では、端末の時計を進めても変わらない）。受け取りの記録はページを読み直すか `reset()` で消え、`GRush.mock.resetReward(key)` で 1 つだけ消せる（Studio の「自分の受け取りを消す」に当たり、記録が無ければ `false`）。呼び出しの間隔の上限と、プレイ中でない間の `unavailable` は再現しない。
+
+```js
+GRush.mock.config.rewards = [
+  { key: "daily-bonus", period: "daily", resetHour: 5 }, // 毎日 5 時に切り替え
+  { key: "welcome", period: "once" }, // 一度だけ
+];
+await GRush.rewards.claim("daily-bonus", { operationId: "op-1" }); // { status: "claimed", count: 1, streak: 1, ... }
+await GRush.rewards.claim("daily-bonus", { operationId: "op-1" }); // 同じ ID の呼び直しなので、もう一度 "claimed"
+await GRush.rewards.claim("daily-bonus", { operationId: "op-2" }); // 受け取り済みなので "alreadyClaimed"
+GRush.mock.resetReward("daily-bonus"); // もう一度受け取れる
 ```
 
 `GRush.mock.setPreview(active)` は、閲覧中のプレビューを始める（`true`）・終える（`false`）。`GRush.preview.isActive()` が変わり、`GRush.preview.onChange` の `handler` を呼ぶ。同じ値なら何もしない。`reset()` で `false` に戻る。GameRush はプレビューの間、スコアの送信・公開プレイヤー状態の通報・部屋への参加を断り、アナリティクスのイベントを送らないが、モックはどれも通す。

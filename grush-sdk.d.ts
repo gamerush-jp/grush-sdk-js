@@ -17,6 +17,8 @@ export type GRushCode =
   | "notificationNotFound"
   // achievements.unlock の key のトロフィーを、GameRush の Studio か grush.json で定めていないか、無効にしている。
   | "achievementNotFound"
+  // rewards.claim・getStatus の key のログインボーナスを、GameRush の Studio で定めていない。
+  | "rewardNotFound"
   | "internal";
 
 export type GRushResult<T> =
@@ -613,7 +615,7 @@ export type GRushSignInResult = { status: GRushSignInStatus };
  */
 export type GRushMotionPermission = "granted" | "prompt" | "denied" | "unavailable";
 
-/** `screen.setOrientation` に渡す画面の向き。`"landscape"` は横向き、`"portrait"` は縦向き（起動したときの向き）。 */
+/** `screen.setOrientation` に渡す画面の向き。`"landscape"` は横向き、`"portrait"` は縦向き。 */
 export type GRushScreenOrientation = "landscape" | "portrait";
 export type GRushScreenOrientationResult = { orientation: GRushScreenOrientation };
 
@@ -712,6 +714,62 @@ export type GRushAchievementUnlockResult = {
   newlyUnlocked: boolean;
   /** 獲得したトロフィー。隠しトロフィーでもタイトルと説明が入る。 */
   achievement: GRushAchievement;
+};
+
+/**
+ * ログインボーナスを受け取れる間隔。作者が Studio で選ぶ。`daily` は毎日、`weekly` は月曜から、`monthly` は1日から数え、`once` は
+ * 一度だけ受け取れる。
+ */
+export type GRushRewardPeriod = "daily" | "weekly" | "monthly" | "once";
+
+/** `claimed` は受け取れた、`alreadyClaimed` は今の期間の分を受け取り済み。 */
+export type GRushRewardClaimStatus = "claimed" | "alreadyClaimed";
+
+/** `rewards.claim` の結果。 */
+export type GRushRewardClaimResult = {
+  /** ログインボーナスの名前。 */
+  key: string;
+  /** `"claimed"` のときだけ、ゲームがボーナスを付与する。 */
+  status: GRushRewardClaimStatus;
+  /**
+   * 期間の名前。`daily` は `YYYY-MM-DD`、`weekly` は `YYYY-Www`、`monthly` は `YYYY-MM`、`once` は `once`。`claimed` では受け取った
+   * 期間、`alreadyClaimed` では今の期間。
+   */
+  periodKey: string;
+  /** 次に受け取れるようになる時刻（UNIX 時刻のミリ秒）。`once` では `null`。 */
+  nextClaimAtMs: number | null;
+  /** 受け取った後の、これまでに受け取った回数。 */
+  count: number;
+  /** 受け取った後の、続けて受け取っている期間の数。途切れた後の最初の受け取りは 1。 */
+  streak: number;
+  /** GameRush のサーバの時刻（UNIX 時刻のミリ秒）。 */
+  serverTimeMs: number;
+};
+
+/** `rewards.getStatus` の結果。 */
+export type GRushRewardStatus = {
+  /** ログインボーナスの名前。 */
+  key: string;
+  /** 今受け取れるか。 */
+  claimable: boolean;
+  /** 今の期間の名前。形は `GRushRewardClaimResult` の `periodKey` と同じ。 */
+  periodKey: string;
+  /** 次に受け取れるようになる時刻（UNIX 時刻のミリ秒）。今受け取れるときと、`once` を受け取り済みのときは `null`。 */
+  nextClaimAtMs: number | null;
+  /** これまでに受け取った回数。 */
+  count: number;
+  /** 続けて受け取っている期間の数。今の期間の分をまだ受け取っていなければ、それを含まない。途切れていれば 0。 */
+  streak: number;
+  /** GameRush のサーバの時刻（UNIX 時刻のミリ秒）。 */
+  serverTimeMs: number;
+};
+
+/** モックに置くログインボーナス（`mock.config.rewards`）。 */
+export type GRushMockReward = {
+  key: string;
+  period: GRushRewardPeriod;
+  /** 期間が切り替わる時刻の時（0〜23 の整数）。端末の地域の時刻で数える。省くと 0。`once` では使わない。 */
+  resetHour?: number;
 };
 
 /** モックに置くトロフィー（`mock.config.achievements`）。`key` のほかは省ける。 */
@@ -933,6 +991,13 @@ export type GRushMockConfig = {
    * モックが持ち、`reset()` で消える。既定は空。
    */
   achievements: GRushMockAchievement[];
+  /**
+   * Studio で定めたログインボーナスに見立てる並び。`rewards.claim` と `rewards.getStatus` は、ここにある `key` だけを受ける。
+   * GameRush で作れないもの（`key`・`period`・`resetHour` の形が合わないもの、前のものと同じ `key` のもの、10 件を超えた
+   * 分）は外す。受け取りの記録はモックが持ち、`resetReward(key)` と `reset()` で消える。ページを読み直しても消える。
+   * 同じ `key` の `period` か `resetHour` を変えると、作り直したものとして扱い、前の記録を使わない。既定は空。
+   */
+  rewards: GRushMockReward[];
 };
 
 export interface GRushMockPeer {
@@ -1034,6 +1099,11 @@ export interface GRushMock {
    * 部屋は閉じない。部屋にいなければ何もせず `false` を返す。
    */
   raiseRoomError(code: GRushRoomErrorCode, message: string): boolean;
+  /**
+   * `key` のログインボーナスの受け取りの記録を消し、もう一度受け取れるようにする。回数と連続も最初に戻る。Studio の
+   * 「自分の受け取りを消す」に当たる。記録が無ければ `false`。
+   */
+  resetReward(key: string): boolean;
   /** モックが受けた分析イベントの写し。直近の 200 件を古い順に返す。`reset()` で空になる。 */
   analyticsEvents(): GRushAnalyticsEvent[];
   reset(): void;
@@ -1071,7 +1141,8 @@ export interface GRushSdk {
   };
   time: {
     /**
-     * GameRush のサーバの今の時刻を読む。端末の時計を進めても変わらないので、ログインボーナスや日替わりの判定に使う。
+     * GameRush のサーバの今の時刻を読む。端末の時計を進めても変わらないので、日替わりの判定に使う。ログインボーナスは
+     * `rewards.claim` を使うと、受け取り済みかの記録と判定も GameRush が持つ。
      * 呼ぶたびにサーバへ問い合わせ、往復の時間の半分を足した値を返す。誤差は往復の時間の半分まで。
      * 読めなかったときに端末の時計で答えることはしない。サーバへ届かないときは `unavailable`、2 秒に 1 回より多く
      * 呼ぶと（続けて 3 回までは通る）`rateLimited`、`protocolVersion` 16 未満の GameRush と GameRush の外では
@@ -1128,6 +1199,36 @@ export interface GRushSdk {
      * GameRush と GameRush の外では `unsupported`。
      */
     list(): Promise<GRushResult<GRushAchievement[]>>;
+  };
+  rewards: {
+    /**
+     * GameRush の Studio で定めたログインボーナス（`key` はその名前。英小文字・数字・`_`・`-` の 32 文字まで）の、今の期間の
+     * 分を受け取る。受け取り済みかは GameRush がサーバの時計で判定して記録するので、端末の時計を進めても同じ期間に
+     * 2回は受け取れない。何を渡すか（コインなど）はゲームが決め、`status` が `"claimed"` のときにゲームが付与する。
+     *
+     * `operationId`（1〜100 文字）には、受け取りごとに作った ID を渡す。呼ぶ前に ID をセーブし、付与をセーブするときに
+     * 一緒に消す。付与をセーブする前にゲームが落ちても、次の起動で同じ ID で呼び直せば、同じ期間の間はもう一度
+     * `"claimed"` が返り、付与し損ねない。次の期間に入ってから呼び直すと、その期間の受け取りになる。渡さなければ、
+     * 呼び直しは `"alreadyClaimed"` になる。同じ ID の呼び出しを重ねると、どれにも `"claimed"` が返る。二重に付与しない
+     * よう、前の呼び出しが終わって付与をセーブするまで、次を呼ばない。
+     *
+     * 受け取れるのは、プレイヤーがこのゲームをプレイしている間だけ。フィードでカードを眺めている間（閲覧中の
+     * プレビューの間と、プレイしてから閲覧へ戻った後を含む）は `unavailable`。
+     *
+     * ゲストは `signInRequired`、Studio で定めていない `key` は `rewardNotFound`、形の合わない `key` と `operationId` は
+     * `invalidParams`、GameRush が受け取りを記録できないときは `unavailable`、2 秒に 1 回より多く呼ぶと（続けて 5 回までは
+     * 通る）`rateLimited`、`protocolVersion` 24 未満の GameRush と GameRush の外では `unsupported`。`protocolVersion` が 24
+     * 以上でも、GameRush のアプリ側が古いと `unsupported` が返るので、対応しているかは結果で見分ける。
+     */
+    claim(
+      key: string,
+      options?: { operationId?: string },
+    ): Promise<GRushResult<GRushRewardClaimResult>>;
+    /**
+     * ログインボーナス（`key`）を、受け取らずに今受け取れるかを読む。次に受け取れる時刻・回数・連続の数も返る。フィードで
+     * カードを眺めている間も読める。失敗の `code` は `claim` と同じで、呼べる回数は `claim` と別に数える。
+     */
+    getStatus(key: string): Promise<GRushResult<GRushRewardStatus>>;
   };
   leaderboards: {
     list(): Promise<GRushResult<GRushLeaderboardDefinition[]>>;
@@ -1392,8 +1493,9 @@ export interface GRushSdk {
   };
   screen: {
     /**
-     * ゲームの画面を横向き（`"landscape"`）か縦向き（`"portrait"`）に切り替える。起動したときは縦向きで、ゲームを
-     * 開き直すたびに縦向きへ戻る。横長のゲームは、起動したらすぐ `"landscape"` で呼ぶ。
+     * ゲームの画面を横向き（`"landscape"`）か縦向き（`"portrait"`）に切り替える。呼ぶまでの向きは、
+     * 作品の基準解像度（Studio で入力した値。空欄なら `index.html` の `<canvas>` の寸法）が横長なら横向き、それ以外は縦向き。
+     * ゲームを開き直すと、その始めの向きに戻る。思った向きで始まらないゲームは、起動したらすぐ呼ぶ。
      *
      * 横向きにすると、GameRush はスマートフォンを縦に持っている間、ゲームの画面を時計回りに 90 度回し、横に持って
      * 遊べるようにする。ゲームから見ると、画面の幅と高さが入れ替わって `resize` が届くだけなので、canvas の大きさは

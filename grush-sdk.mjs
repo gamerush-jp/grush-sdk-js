@@ -1,4 +1,4 @@
-/*! GameRush SDK for JavaScript v0.39.0
+/*! GameRush SDK for JavaScript v0.40.0
  * Docs: https://gamerush.jp/sdk
  * Source: https://github.com/gamerush-jp/grush-sdk-js
  * Issues: https://github.com/gamerush-jp/grush-sdk-js/issues
@@ -126,6 +126,8 @@ var GAME_JSON_MAX_DEPTH = 3e3;
 var GAME_JSON_MAX_NODES = 5e5;
 var OPERATION_ID_MAX_LENGTH = 100;
 var HAS_LONE_SURROGATE = /\p{Cs}/u;
+var hasLoneSurrogate = (text2) => HAS_LONE_SURROGATE.test(text2);
+var hasNul = (text2) => text2.includes("\0");
 function gameJsonWalkable(value) {
   const leave = /* @__PURE__ */ Symbol("leave");
   const ancestors = /* @__PURE__ */ new Set();
@@ -159,17 +161,17 @@ function gameJsonTooDeep(value) {
   }
   return false;
 }
-function gameJsonHasLoneSurrogate(value) {
+function gameJsonHasText(value, matches) {
   const stack = [value];
   while (stack.length > 0) {
     const current = stack.pop();
     if (typeof current === "string") {
-      if (HAS_LONE_SURROGATE.test(current)) return true;
+      if (matches(current)) return true;
     } else if (Array.isArray(current)) {
       for (const item of current) stack.push(item);
     } else if (current !== null && typeof current === "object") {
       for (const [key, item] of Object.entries(current)) {
-        if (HAS_LONE_SURROGATE.test(key)) return true;
+        if (matches(key)) return true;
         stack.push(item);
       }
     }
@@ -179,13 +181,15 @@ function gameJsonHasLoneSurrogate(value) {
 function gameJsonError(value, label) {
   if (!gameJsonWalkable(value)) return `${label} must be JSON.`;
   if (gameJsonTooDeep(value)) return `${label} is nested too deeply.`;
-  if (gameJsonHasLoneSurrogate(value)) return `${label} must not contain lone surrogates.`;
+  if (gameJsonHasText(value, hasLoneSurrogate)) return `${label} must not contain lone surrogates.`;
+  if (gameJsonHasText(value, hasNul)) return `${label} must not contain NUL characters.`;
   return null;
 }
 function operationIdError(value) {
   if (typeof value !== "string" || value.length === 0) return null;
   if (value.length > OPERATION_ID_MAX_LENGTH) return null;
-  return HAS_LONE_SURROGATE.test(value) ? "Operation ID must not contain lone surrogates." : null;
+  if (hasLoneSurrogate(value)) return "Operation ID must not contain lone surrogates.";
+  return hasNul(value) ? "Operation ID must not contain NUL characters." : null;
 }
 
 // src/mock-manifest.js
@@ -516,6 +520,7 @@ var CODES = Object.freeze({
   previewRequired: "previewRequired",
   notificationNotFound: "notificationNotFound",
   achievementNotFound: "achievementNotFound",
+  rewardNotFound: "rewardNotFound",
   internal: "internal"
 });
 var PASS_THROUGH_CODES = new Set(Object.values(CODES));
@@ -1166,6 +1171,178 @@ function withDecoders(message) {
     isStale: false,
     text: () => decodeText(message.payload),
     json: () => decodeJson(message.payload)
+  };
+}
+
+// src/mock-rewards.js
+var KEY_PATTERN2 = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+var PERIODS2 = /* @__PURE__ */ new Set(["daily", "weekly", "monthly", "once"]);
+var MAX_PER_GAME = 10;
+var OPERATION_ID_MAX_LENGTH2 = 100;
+var LONE_SURROGATE_OR_NUL = /[\p{Cs}\0]/u;
+function definitionOf(config, key) {
+  const list = Array.isArray(config.rewards) ? config.rewards : [];
+  const definitions = /* @__PURE__ */ new Map();
+  for (const entry of list) {
+    if (!entry || typeof entry !== "object" || definitions.size >= MAX_PER_GAME) continue;
+    const resetHour = entry.resetHour ?? 0;
+    if (typeof entry.key !== "string" || !KEY_PATTERN2.test(entry.key)) continue;
+    if (!PERIODS2.has(entry.period) || definitions.has(entry.key)) continue;
+    if (!Number.isInteger(resetHour) || resetHour < 0 || resetHour > 23) continue;
+    definitions.set(entry.key, { period: entry.period, resetHour });
+  }
+  return definitions.get(key) ?? null;
+}
+var dateOf = (year, month, day) => new Date(Date.UTC(year, month, day));
+var addDays = (date, days) => dateOf(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + days);
+var pad = (value) => String(value).padStart(2, "0");
+function firstDayOf(period, date) {
+  if (period === "daily") return date;
+  if (period === "monthly") return dateOf(date.getUTCFullYear(), date.getUTCMonth(), 1);
+  return addDays(date, -((date.getUTCDay() + 6) % 7));
+}
+function shiftFirstDay(period, first, step) {
+  if (period === "daily") return addDays(first, step);
+  if (period === "weekly") return addDays(first, 7 * step);
+  return dateOf(first.getUTCFullYear(), first.getUTCMonth() + step, 1);
+}
+function periodKeyOf2(period, first) {
+  const year = first.getUTCFullYear();
+  const month = `${year}-${pad(first.getUTCMonth() + 1)}`;
+  if (period === "daily") return `${month}-${pad(first.getUTCDate())}`;
+  if (period === "monthly") return month;
+  const thursday = addDays(first, 3);
+  const yearStart = Date.UTC(thursday.getUTCFullYear(), 0, 1);
+  const week = Math.floor((thursday.getTime() - yearStart) / 864e5 / 7) + 1;
+  return `${thursday.getUTCFullYear()}-W${pad(week)}`;
+}
+function startOf(definition, first) {
+  return new Date(
+    first.getUTCFullYear(),
+    first.getUTCMonth(),
+    first.getUTCDate(),
+    definition.resetHour
+  ).getTime();
+}
+var ONCE = { startMs: Number.NEGATIVE_INFINITY, endMs: Number.POSITIVE_INFINITY, key: "once" };
+function periodAt(definition, atMs) {
+  const { period, resetHour } = definition;
+  if (period === "once") return ONCE;
+  const at = new Date(atMs);
+  const today = dateOf(at.getFullYear(), at.getMonth(), at.getDate());
+  let first = firstDayOf(period, at.getHours() < resetHour ? addDays(today, -1) : today);
+  for (let i = 0; i < 2 && atMs < startOf(definition, first); i += 1) {
+    first = shiftFirstDay(period, first, -1);
+  }
+  for (let i = 0; i < 2 && atMs >= startOf(definition, shiftFirstDay(period, first, 1)); i += 1) {
+    first = shiftFirstDay(period, first, 1);
+  }
+  return {
+    startMs: startOf(definition, first),
+    endMs: startOf(definition, shiftFirstDay(period, first, 1)),
+    key: periodKeyOf2(period, first)
+  };
+}
+function nextClaimAt(definition, periodEndMs) {
+  if (definition.period === "once") return null;
+  const window = periodAt(definition, periodEndMs);
+  return window.startMs >= periodEndMs ? window.startMs : window.endMs;
+}
+function evaluate(definition, claim, nowMs) {
+  const current = periodAt(definition, nowMs);
+  if (!claim) return { current, claimable: true, streak: 0 };
+  const claimable = current.startMs >= claim.endMs;
+  if (!claimable) return { current, claimable, streak: claim.streak };
+  const previous = periodAt(definition, current.startMs - 1);
+  const alive = previous.startMs < claim.endMs && claim.startMs < previous.endMs;
+  return { current, claimable, streak: alive ? claim.streak : 0 };
+}
+function operationIdUsable(value) {
+  if (value === void 0 || value === null) return true;
+  return typeof value === "string" && value.length > 0 && value.length <= OPERATION_ID_MAX_LENGTH2 && !LONE_SURROGATE_OR_NUL.test(value);
+}
+function createMockRewards({ config, now = () => Date.now() }) {
+  const claims = /* @__PURE__ */ new Map();
+  function subjectOf(key, operationId) {
+    if (typeof key !== "string" || !KEY_PATTERN2.test(key)) {
+      return {
+        error: failure(
+          CODES.invalidParams,
+          "key must be a login bonus key defined in the GameRush Studio."
+        )
+      };
+    }
+    if (!operationIdUsable(operationId)) {
+      return {
+        error: failure(
+          CODES.invalidParams,
+          `operationId must be a string of 1 to ${OPERATION_ID_MAX_LENGTH2} characters.`
+        )
+      };
+    }
+    if (!config.signedIn) {
+      return { error: failure(CODES.signInRequired, "Sign-in is required for login bonuses.") };
+    }
+    const definition = definitionOf(config, key);
+    if (!definition) {
+      return {
+        error: failure(CODES.rewardNotFound, `No reward is defined for key "${key}".`)
+      };
+    }
+    const claim2 = claims.get(key);
+    const same = claim2?.period === definition.period && claim2.resetHour === definition.resetHour ? claim2 : null;
+    return { definition, claim: same };
+  }
+  function getStatus({ key }) {
+    const { error, definition, claim: claim2 } = subjectOf(key);
+    if (error) return error;
+    const nowMs = now();
+    const { current, claimable, streak } = evaluate(definition, claim2, nowMs);
+    return ok({
+      key,
+      claimable,
+      periodKey: current.key,
+      nextClaimAtMs: claimable ? null : nextClaimAt(definition, claim2.endMs),
+      count: claim2?.count ?? 0,
+      streak,
+      serverTimeMs: nowMs
+    });
+  }
+  function claim({ key, operationId }) {
+    const subject = subjectOf(key, operationId);
+    if (subject.error) return subject.error;
+    const { definition } = subject;
+    const nowMs = now();
+    const { current, claimable, streak } = evaluate(definition, subject.claim, nowMs);
+    let record = subject.claim;
+    const claimed = claimable || operationId != null && record.operationId === operationId;
+    if (claimable) {
+      record = {
+        ...definition,
+        startMs: current.startMs,
+        endMs: current.endMs,
+        periodKey: current.key,
+        count: (record?.count ?? 0) + 1,
+        streak: streak + 1,
+        operationId: operationId ?? null
+      };
+      claims.set(key, record);
+    }
+    return ok({
+      key,
+      status: claimed ? "claimed" : "alreadyClaimed",
+      periodKey: claimed ? record.periodKey : current.key,
+      nextClaimAtMs: nextClaimAt(definition, record.endMs),
+      count: record.count,
+      streak: record.streak,
+      serverTimeMs: nowMs
+    });
+  }
+  return {
+    handlers: { claim, getStatus },
+    // Stands for clearing the author's own claim in the Studio.
+    resetReward: (key) => claims.delete(key),
+    reset: () => claims.clear()
   };
 }
 
@@ -2077,6 +2254,31 @@ function achievementUnlockOf(raw) {
   const achievement = achievementOf(raw.achievement);
   return achievement ? { newlyUnlocked: raw.newlyUnlocked, achievement } : null;
 }
+var REWARD_CLAIM_STATUSES = /* @__PURE__ */ new Set(["claimed", "alreadyClaimed"]);
+function rewardPeriodOf(raw) {
+  if (typeof raw.key !== "string" || typeof raw.periodKey !== "string") return null;
+  const next = raw.nextClaimAtMs;
+  if (next !== null && !Number.isFinite(next)) return null;
+  if (!Number.isInteger(raw.count) || !Number.isInteger(raw.streak)) return null;
+  if (!Number.isFinite(raw.serverTimeMs)) return null;
+  return {
+    periodKey: raw.periodKey,
+    nextClaimAtMs: next,
+    count: raw.count,
+    streak: raw.streak,
+    serverTimeMs: raw.serverTimeMs
+  };
+}
+function rewardClaimOf(raw) {
+  if (!raw || typeof raw !== "object" || !REWARD_CLAIM_STATUSES.has(raw.status)) return null;
+  const period = rewardPeriodOf(raw);
+  return period ? { key: raw.key, status: raw.status, ...period } : null;
+}
+function rewardStatusOf(raw) {
+  if (!raw || typeof raw !== "object" || typeof raw.claimable !== "boolean") return null;
+  const period = rewardPeriodOf(raw);
+  return period ? { key: raw.key, claimable: raw.claimable, ...period } : null;
+}
 function serverTimeOf(raw) {
   if (!raw || typeof raw !== "object") return null;
   const value = raw.serverTimeMs;
@@ -2244,7 +2446,7 @@ function orientationReadingOf(raw) {
 // src/backend-mock.js
 var MANIFEST_TIMEOUT_MS = 3e3;
 var MOCK_ANALYTICS_MAX_EVENTS = 200;
-var MOCK_PROTOCOL_VERSION = 23;
+var MOCK_PROTOCOL_VERSION = 24;
 var MOTION_PERMISSION_STATES = /* @__PURE__ */ new Set(["granted", "prompt", "denied", "unavailable"]);
 var INVITE_MAX_RECIPIENTS = 30;
 var INVITE_MODE_PATTERN = /^[A-Za-z0-9._:-]{1,32}$/;
@@ -2345,7 +2547,8 @@ function defaultMockConfig() {
     shopPurchaseStatus: "purchased",
     shopLotteryDraw: null,
     notifications: [],
-    achievements: []
+    achievements: [],
+    rewards: []
   };
 }
 var memoryStore = null;
@@ -2526,6 +2729,7 @@ function createMockBackend(config) {
     config,
     locale: () => achievementLocaleOf(mockLocale(config).locale)
   });
+  const rewards = createMockRewards({ config });
   const leaderboards = createMockLeaderboards(() => {
     const { index: _index, ...identity } = localPeerWire(-1);
     return { ...identity, isGuest: !config.signedIn };
@@ -2822,6 +3026,8 @@ function createMockBackend(config) {
     "notifications.cancel": (p) => notificationSchedule(p.key, false),
     "achievements.unlock": achievements.handlers.unlock,
     "achievements.list": achievements.handlers.list,
+    "rewards.claim": rewards.handlers.claim,
+    "rewards.getStatus": rewards.handlers.getStatus,
     "leaderboard.list": () => ok(leaderboards.list()),
     "leaderboard.submit": (p) => fromBoard(leaderboards.submit(p.key, p.value, p.metadata, p.operationId), (o) => o.result),
     "leaderboard.top": (p) => fromBoard(leaderboards.page(p.key, p, false), (o) => o.page),
@@ -2938,6 +3144,7 @@ function createMockBackend(config) {
     addPeer: (displayName, avatarUrl) => net.addPeer(displayName, avatarUrl),
     removePeer: (peer) => net.removePeer(peer),
     raiseRoomError: (code, message) => net.raiseError(code, message),
+    resetReward: rewards.resetReward,
     analyticsEvents: () => structuredClone(analyticsEvents),
     setMotionPermission(state) {
       if (!MOTION_PERMISSION_STATES.has(state)) return false;
@@ -2962,6 +3169,7 @@ function createMockBackend(config) {
       localSaves.clear();
       notificationStates.clear();
       achievements.reset();
+      rewards.reset();
       analyticsEvents = [];
       analyticsWarned.clear();
       myState = null;
@@ -3054,6 +3262,9 @@ var INVOKERS = {
   "notifications.cancel": (apis, p) => apis.Notifications?.cancel?.(p.key),
   "achievements.unlock": (apis, p) => apis.Achievements?.unlock?.(p.key),
   "achievements.list": (apis) => apis.Achievements?.list?.(),
+  // `operationId` is in the params only when the game gave one (see sdk.js).
+  "rewards.claim": (apis, p) => "operationId" in p ? apis.Rewards?.claim?.(p.key, { operationId: p.operationId }) : apis.Rewards?.claim?.(p.key),
+  "rewards.getStatus": (apis, p) => apis.Rewards?.getStatus?.(p.key),
   "leaderboard.list": (apis) => apis.Leaderboards?.list(),
   "leaderboard.submit": (apis, p) => apis.Leaderboards?.submit(p.key, p.value, p.metadata, p.operationId),
   "leaderboard.top": (apis, p) => apis.Leaderboards?.top(p.key, p),
@@ -3112,6 +3323,7 @@ function currentApis() {
     Time: runtimeApi("Time"),
     Notifications: runtimeApi("Notifications"),
     Achievements: runtimeApi("Achievements"),
+    Rewards: runtimeApi("Rewards"),
     Leaderboards: runtimeApi("Leaderboards"),
     PlayerState: runtimeApi("PlayerState"),
     Net: runtimeApi("Net"),
@@ -3367,7 +3579,7 @@ function createRoom(source, info, onClosed) {
 }
 
 // src/sdk.js
-var VERSION = "0.39.0";
+var VERSION = "0.40.0";
 var REQUIRED_PROTOCOL_VERSION = 1;
 var PLAYER_STATE_PROTOCOL_VERSION = 2;
 var SHARE_PROTOCOL_VERSION = 3;
@@ -3393,6 +3605,7 @@ var SHOP_MULTI_PROTOCOL_VERSION = 20;
 var MOTION_PROTOCOL_VERSION = 21;
 var LOBBY_PROTOCOL_VERSION = 22;
 var SCREEN_PROTOCOL_VERSION = 23;
+var REWARDS_PROTOCOL_VERSION = 24;
 var SHOP_SKU_PATTERN = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
 var SHOP_ACK_MAX_IDS = 100;
 var UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -3740,6 +3953,16 @@ function createGRush(options = {}) {
       ACHIEVEMENTS_PROTOCOL_VERSION
     )
   };
+  const rewards = {
+    claim(key, options2) {
+      const error = optionsError(options2, "Claim");
+      if (error) return error;
+      const params = { key };
+      if (options2?.operationId != null) params.operationId = options2.operationId;
+      return mapped("rewards.claim", params, required(rewardClaimOf), REWARDS_PROTOCOL_VERSION);
+    },
+    getStatus: (key) => mapped("rewards.getStatus", { key }, required(rewardStatusOf), REWARDS_PROTOCOL_VERSION)
+  };
   function withFallback(params, extra) {
     if (extra?.fallback !== void 0 && backend().protocolVersion() >= CLOUD_SAVE_LOCAL_PROTOCOL_VERSION) {
       params.fallback = extra.fallback;
@@ -3941,6 +4164,7 @@ function createGRush(options = {}) {
     time,
     notifications,
     achievements,
+    rewards,
     leaderboards,
     playerState,
     inbox,

@@ -164,6 +164,7 @@ function nested(depth, inner = []) {
 const LONE_HIGH = String.fromCharCode(0xd83d);
 const LONE_LOW = String.fromCharCode(0xde00);
 const EMOJI = String.fromCodePoint(0x1f600);
+const NUL = String.fromCharCode(0);
 
 test("player state refuses deep nesting and lone surrogates, like the server", async () => {
   sdk.mock.reset();
@@ -205,6 +206,46 @@ test("player state refuses deep nesting and lone surrogates, like the server", a
   let shared = [0];
   for (let level = 0; level < 20; level += 1) shared = [shared, shared];
   assert.equal((await setMine({ shared })).message, "Player state payload must be JSON.");
+});
+
+test("NUL characters are refused after lone surrogates, like the server", async () => {
+  sdk.mock.reset();
+  const PAYLOADS = [{ name: NUL }, { [`k${NUL}`]: 1 }, { list: [{ deep: [`a${NUL}b`] }] }];
+  const both = { a: NUL, b: LONE_HIGH };
+  const setMine = (payload) => sdk.playerState.setMine(payload);
+  const save = (payload) => sdk.cloudSave.save(payload);
+  for (const [write, label] of [
+    [setMine, "Player state payload"],
+    [save, "Cloud save payload"],
+  ]) {
+    for (const payload of PAYLOADS) {
+      const result = await write(payload);
+      assert.equal(result.code, "invalidParams");
+      assert.equal(result.message, `${label} must not contain NUL characters.`);
+    }
+    assert.equal((await write(both)).message, `${label} must not contain lone surrogates.`);
+  }
+  // The size is checked last.
+  const large = await save({ a: "x".repeat(300 * 1024), b: NUL });
+  assert.equal(large.message, "Cloud save payload must not contain NUL characters.");
+
+  sdk.mock.defineLeaderboard("score", { minValue: 0, maxValue: 100 });
+  const submit = async (value, options) =>
+    (await sdk.leaderboards.submit("score", value, options)).message;
+  const NUL_METADATA = "Metadata must not contain NUL characters.";
+  const NUL_OPERATION_ID = "Operation ID must not contain NUL characters.";
+  for (const metadata of [NUL, ...PAYLOADS])
+    assert.equal(await submit(1, { metadata }), NUL_METADATA);
+  assert.equal(await submit(1, { operationId: `op-${NUL}` }), NUL_OPERATION_ID);
+  assert.equal(await submit(1, { operationId: `${NUL}${LONE_HIGH}` }), LONE_OPERATION_ID);
+  // An operationId longer than 100 UTF-16 units is ignored, and both come before the declared range.
+  assert.equal(await submit(1, { operationId: `${"o".repeat(100)}${NUL}` }), "");
+  assert.equal(await submit(1000, { operationId: `op-${NUL}` }), NUL_OPERATION_ID);
+  assert.equal(await submit(1, { metadata: NUL, operationId: `op-${NUL}` }), NUL_METADATA);
+
+  // A save on the device does not go to GameRush.
+  sdk.mock.config.signedIn = false;
+  assert.equal((await sdk.cloudSave.save({ a: NUL }, "default", { fallback: "local" })).ok, true);
 });
 
 test("a cloud save refuses deep nesting and lone surrogates, like the server", async () => {
@@ -309,7 +350,7 @@ test("cloud save round-trips and guests get signInRequired", async () => {
 
 test("a guest's local save moves to the cloud after signing in", async () => {
   sdk.mock.reset();
-  assert.equal(sdk.protocolVersion(), 23);
+  assert.equal(sdk.protocolVersion(), 24);
   sdk.mock.config.signedIn = false;
   const local = { fallback: "local" };
   assert.equal((await sdk.cloudSave.load("default", local)).value, null);

@@ -20,14 +20,15 @@ fit();
 await GRush.screen.setOrientation("landscape"); // 縦向きに戻すときは "portrait"
 ```
 
-**ゲームは縦向きモードで始まります。GameRush が横長のゲームを自動で回すことはないので、横長のゲームは起動したらすぐ `landscape` で呼んでください。**
+**呼ぶまでの向きは、作品の基準解像度で決まります。横長なら横向きモード、縦長なら縦向きモードで始まります。**
 
+- 基準解像度は、Studio で入力した値です。Unity と Godot・GDevelop 以外のビルドで空欄なら、`index.html` の最初の `<canvas>` の `width` と `height` を、Godot と GDevelop では書き出しの解像度を使います。見出しやボタンなどの HTML の部品で画面を組んだゲームでは canvas を使わず、縦向きモードで始まります。思った向きで始まらないときは、起動したらすぐ `setOrientation` を呼ぶか、Studio で基準解像度を入力してください。
 - ゲームに届くのは、ふつうの `resize` だけです。canvas の大きさは、起動したときの1回だけでなく `resize` のたびに合わせ直してください。
 - 端末を横に倒して画面がもう横長になっている間と、パソコンでは回しません。結果の `orientation` は受け取った向きで、画面が回ったかどうかではありません。画面の形は `innerWidth` と `innerHeight` で見てください。
 - 画面の下にある GameRush の帯は、横向きモードでも、端末を縦に持ったときと同じ端に残ります。
-- 向きを覚えるのはゲームが動いている間だけで、ゲームを開き直すと縦向きモードに戻ります。メニューは縦、本編は横のように、遊びの途中で切り替えることもできます。
+- 向きを覚えるのはゲームが動いている間だけで、ゲームを開き直すと始めの向きに戻ります。メニューは縦、本編は横のように、遊びの途中で切り替えることもできます。
 - タッチの座標と `GRush.motion` の値は、回った後の画面の軸で届きます。ゲームの側で直す必要はありません。
-- `landscape` と `portrait` のほかの値は `InvalidParams`、0.5 秒に 1 回より多く呼ぶと（続けて 5 回までは通ります）`RateLimited`、`protocolVersion` 23 未満の GameRush と GameRush の外では `Unsupported` です。
+- `landscape` と `portrait` のほかの値は `InvalidParams`、0.5 秒に 1 回より多く呼ぶと（続けて 5 回までは通ります）`RateLimited`、`protocolVersion` 23 未満の GameRush と GameRush の外では `Unsupported` です。`protocolVersion` が 23 以上でも、GameRush のアプリ側が古いと `Unsupported` が返るので、対応しているかは `protocolVersion` ではなく結果で見分けてください。
 - ローカルのモックは画面を回さず、受け取った向きを返します。
 - Unity と Godot の SDK にはありません。
 

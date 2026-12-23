@@ -10,6 +10,7 @@ export const CODES = Object.freeze({
   previewRequired: "previewRequired",
   notificationNotFound: "notificationNotFound",
   achievementNotFound: "achievementNotFound",
+  rewardNotFound: "rewardNotFound",
   internal: "internal",
 });
 

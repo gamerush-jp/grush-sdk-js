@@ -6,29 +6,31 @@
 <a id="server-time"></a>
 ## サーバの時刻
 
-GameRush のサーバの今の時刻を読めます。端末の時計を進めても変わらないので、ログインボーナスや日替わりの判定に使えます。
+GameRush のサーバの今の時刻を読めます。端末の時計を進めても変わらないので、日替わりの問題やショップの品ぞろえの判定に使えます。
+
+ログインボーナスは、JavaScript の SDK では [ログインボーナス](rewards.md#rewards) を使ってください。受け取り済みかの記録と判定も GameRush が持つので、ゲームが時刻を比べる必要はありません。
 
 ```csharp
 // Unity
 var now = await GRush.Time.GetServerTimeAsync();
-if (now.Ok && IsNewDay(lastBonusAt, now.Value.ServerTime))
+if (now.Ok && IsNewDay(lastPuzzleAt, now.Value.ServerTime))
 {
-    GiveDailyBonus(now.Value.ServerTimeMs);
+    StartDailyPuzzle(now.Value.ServerTimeMs);
 }
 ```
 
 ```gdscript
 # Godot
 var now: Dictionary = await GRush.time.get_server_time()
-if now["ok"] and is_new_day(last_bonus_at, now["value"]["server_time_ms"]):
-    give_daily_bonus(now["value"]["server_time_ms"])
+if now["ok"] and is_new_day(last_puzzle_at, now["value"]["server_time_ms"]):
+    start_daily_puzzle(now["value"]["server_time_ms"])
 ```
 
 ```javascript
 // JavaScript
 const now = await GRush.time.getServerTime();
-if (now.ok && isNewDay(lastBonusAt, now.value.serverTimeMs)) {
-  giveDailyBonus(now.value.serverTimeMs);
+if (now.ok && isNewDay(lastPuzzleAt, now.value.serverTimeMs)) {
+  startDailyPuzzle(now.value.serverTimeMs);
 }
 ```
 

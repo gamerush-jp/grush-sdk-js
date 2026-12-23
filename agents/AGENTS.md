@@ -46,11 +46,12 @@ GameRush（https://gamerush.jp）は、ブラウザで動くゲームを縦の�
 | [share.md](docs/share.md) | スクショや画像を添えて共有するとき・共有リンクに起動パラメータを載せるとき |
 | [locale.md](docs/locale.md) | ゲームの文言をプレイヤーの言語に合わせるとき |
 | [launch-params.md](docs/launch-params.md) | 共有リンクや招待から開かれたときに渡る値を読むとき |
-| [server-time.md](docs/server-time.md) | ログインボーナスや日替わりのように、端末の時計を進めても変わらない時刻で判定するとき |
+| [server-time.md](docs/server-time.md) | 日替わりの問題のように、端末の時計を進めても変わらない時刻で判定するとき |
 | [creator.md](docs/creator.md) | 遊んでいるのがゲームの作者本人かで振る舞いを変えるとき |
 | [sign-in.md](docs/sign-in.md) | ゲストのプレイヤーにサインインを勧めるとき |
 | [notifications.md](docs/notifications.md) | Studio で定めた通知（決まった文面と送る時機）を、ゲームの中から予約・取り消すとき |
 | [achievements.md](docs/achievements.md) | Studio で定めたトロフィーを、ゲームの中から獲得させる・トロフィーの一覧を出すとき |
+| [rewards.md](docs/rewards.md) | ログインボーナスを配るとき。Studio で定めたログインボーナスを、毎日・毎週・毎月・一度だけ受け取らせる |
 | [shop.md](docs/shop.md) | ゲーム内アイテムを売る・購入を受け取るとき |
 | [motion.md](docs/motion.md) | 加速度センサーやジャイロで、端末を傾けて遊ぶ操作を作るとき |
 | [screen.md](docs/screen.md) | 横長のゲームを作るとき。スマートフォンでゲームの画面を横向き・縦向きに切り替えるとき |

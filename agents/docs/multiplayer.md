@@ -10,7 +10,8 @@
 - `channel` と宛先は必須の概念です。WebRTC でつないだ相手への `unreliable` は、落ちることも、並びが替わることもあります。中継を通る相手には落ちずに順序どおりに届きますが、どちらを通るかはゲームから選べません。落ちて並び替わる前提で書いてください。
 - `transport` は、部屋の全員と直結しているときだけ `webrtc` で、それ以外は `ws` です。切り替わると `transportchange`（Unity は `TransportChanged`、Godot は `transport_changed`）が届きます。通知なので、受けなくても壊れません。
 - **メッセージは 8KB 上限です。WebRTC のデータチャネルの実用上限に合わせた値です。**
-- 部屋に入れるのは、定員を選ばなければ 8 人までです。`join` は、同じ `mode` と定員と形の、空きのある部屋を古い順に選び、無ければ新しい部屋を作ります。人数が揃うのは待ちません。
+- 部屋に入れるのは、定員を選ばなければ 8 人までです。`join` は、同じ `mode` と定員と形の部屋のうち、人が待っていて席の空いている部屋を選び、無ければ無人の部屋へ入るか、新しい部屋を作ります。人数が揃うのは待ちません。タブを隠しているなどでゲームを見せていない人しか居ない部屋は、部屋の数が上限で新しい部屋を作れないときにだけ選びます。
+- 部屋の参加者には、タブを隠しているなどで、ゲームを見せていない人が混ざることがあります。GameRush は、誰がそうかをゲームへ知らせません。全員の返事を待つ同期には制限時間を付けてください。自分のゲームが止められるときは `visibilitychange` が届くので、そのときに部屋へ「離れます」、戻ったときに「戻りました」と送ると、相手のゲームが見分けられます。端末のスリープなどで応答の途切れた参加者は、3〜4 分ほどで部屋から外れ、`peerleave` が届きます。
 - `roomCode` を渡した `join` が作った部屋は、空きがあっても、`roomCode` と招待のどちらも使わない `join` の候補になりません。目安の人数とフレンド優先を渡したときも、部屋の数が上限のときも同じで、ほかに空きのある部屋が無ければ `Unavailable` で失敗します。その部屋へ入れるのは、同じ `roomCode` を渡した `join` と招待からの `join` だけです。`roomCode` を渡さない `join` が作った部屋は、後から `roomCode` で入られても候補に残ります。
 - 部屋の定員と形は `join` で選べます。JavaScript は `GRush.net.join({ mode: "arena", maxPeers: 12, topology: "hub" })`、Unity は `GRush.Net.JoinAsync(new GRushJoinOptions { Mode = "arena", MaxPeers = 12, Topology = GRushTopology.Hub })`、Godot は `GRush.net.join_with({"mode": "arena", "max_peers": 12, "topology": "hub"})` です。定員 `maxPeers` は 1〜100 の整数で、省略すると 8 です（Unity と Godot の 0 は未指定。Godot は `v1.24.1` 以降）。形 `topology` は、全員が全員へ送る `mesh`（定員 16 まで）と、ホストへ集める `hub` で、省略すると `mesh` です。入った部屋の定員と形は、JavaScript は `room.maxPeers`・`room.topology`、Unity は `MaxPeers`・`Topology`、Godot は `max_peers`・`topology` で読めます。
 - ホストの選び方も `join` で選べます。JavaScript は `hostSelection: "auto"`、Unity は `HostSelection = GRushHostSelection.Auto`、Godot は `"host_selection": "auto"` を渡すと、GameRush が端末の性能と部屋までの遅延からホストを選びます。選ぶための点数が届くのは入室から 2 秒ほどの間で、その間にホストが替わることがあるので、対戦を始める前に `host` を受け止めてください。`hub` の部屋は、渡さなくてもこの選び方をします。渡さない `mesh` の部屋では、最初に入った参加者がホストになります。どの部屋でも、ホストが抜けたときなどにホストは替わり、`host`（Unity は `HostChanged`、Godot は `host_changed`）が届きます。
@@ -54,8 +55,8 @@ if (lobby.ok) {
 ```
 
 - `GRush.net.lobby(queries)` に、`join` と同じ `{ mode, maxPeers, topology }` を 1〜4 件渡すと、渡した順に、人が待っていて席の空いている部屋の数 `openRooms` と、そこで待っている人の数 `waitingPeers` が返ります。今いる部屋は替わらず、部屋も作りません。
-- 数えるのは、`roomCode` を渡さない `join` が今確かめる部屋だけです。同じ `mode` と定員と形の部屋を古い順に 8 部屋まで確かめるので、`openRooms` は 8 で頭打ちになります。目安の人数を渡す `join` は新しい順に確かめるので、部屋の多い mode では、入る部屋と数が食い違うことがあります。
-- `roomCode` を渡した `join` が作った部屋、ゲームを見せていない人しか居ない部屋、満員の部屋は数えません。古い順に見て、席のある無人の部屋に当たると、そこで数えるのをやめます。`join` はその無人の部屋へ入るので、その先で待っている人とは同じ部屋にならないためです。ゲームを見せていない人は `waitingPeers` に入りません。フレンド優先とブロックは数に表れません。
+- 数えるのは、`roomCode` を渡さない `join` が次に入れうる部屋だけで、`openRooms` は 8 で頭打ちになります。目安の人数を渡す `join` は選び方が違うので、部屋の多い mode では、入る部屋と数が食い違うことがあります。
+- `roomCode` を渡した `join` が作った部屋、ゲームを見せていない人しか居ない部屋、無人の部屋、満員の部屋は数えません。ゲームを見せていない人は `waitingPeers` に入りません。フレンド優先とブロックは数に表れません。
 - 数は最長 5 秒前の値です。返るのは数だけで、部屋コードや相手の情報は返りません。
 - `code` は JavaScript の書き方です。`queries` が `join` の規則に合わないときは `invalidParams`、5 秒に 1 回より多く呼ぶと（続けて 3 回までは通ります）`rateLimited` です。GameRush のサーバの上限は、1 人毎分 20 回、同じ IP アドレスからは毎分 120 回です。マルチプレイを使えない面と閲覧中のプレビューでは `unavailable` です。GameRush の外と、ゲームに読み込まれる GameRush のスクリプトが待っている人の数に対応する前の古いもの（`protocolVersion` 22 未満）だったときは `unsupported` です。スクリプトは新しくても GameRush のアプリ側が古いときも `unsupported` が返るので、対応しているかは `protocolVersion` ではなく結果で見分けてください。`unsupported` のときは数の表示を隠してください。GameRush の答えを読めないときは `internal` です。
 - JavaScript `v0.37.0` 以降の SDK で使えます。Unity と Godot の SDK にはありません。

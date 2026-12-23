@@ -43,6 +43,12 @@ const INVOKERS = {
   "notifications.cancel": (apis, p) => apis.Notifications?.cancel?.(p.key),
   "achievements.unlock": (apis, p) => apis.Achievements?.unlock?.(p.key),
   "achievements.list": (apis) => apis.Achievements?.list?.(),
+  // `operationId` is in the params only when the game gave one (see sdk.js).
+  "rewards.claim": (apis, p) =>
+    "operationId" in p
+      ? apis.Rewards?.claim?.(p.key, { operationId: p.operationId })
+      : apis.Rewards?.claim?.(p.key),
+  "rewards.getStatus": (apis, p) => apis.Rewards?.getStatus?.(p.key),
   "leaderboard.list": (apis) => apis.Leaderboards?.list(),
   "leaderboard.submit": (apis, p) =>
     apis.Leaderboards?.submit(p.key, p.value, p.metadata, p.operationId),
@@ -110,6 +116,7 @@ function currentApis() {
     Time: runtimeApi("Time"),
     Notifications: runtimeApi("Notifications"),
     Achievements: runtimeApi("Achievements"),
+    Rewards: runtimeApi("Rewards"),
     Leaderboards: runtimeApi("Leaderboards"),
     PlayerState: runtimeApi("PlayerState"),
     Net: runtimeApi("Net"),
