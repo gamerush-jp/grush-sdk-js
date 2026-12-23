@@ -16,7 +16,7 @@ export const MOCK_ANALYTICS_MAX_EVENTS = 200;
 // lotteries in the shop need 15, the sign-in prompt and the server time need 16, notifications need 17, the profile
 // of a player from the room needs 18, achievements need 19, a lottery's multi-draw needs 20, motion needs 21,
 // the lobby counts need 22).
-const MOCK_PROTOCOL_VERSION = 22;
+const MOCK_PROTOCOL_VERSION = 23;
 const MOTION_PERMISSION_STATES = new Set(["granted", "prompt", "denied", "unavailable"]);
 // The most friends one invite sheet lets the player pick, as in GameRush.
 const INVITE_MAX_RECIPIENTS = 30;
@@ -703,6 +703,11 @@ export function createMockBackend(config) {
     // The mock has no sign-in sheet. A guest gets "opened" as from GameRush, and stays a guest until
     // mock.config.signedIn is changed.
     "player.requestSignIn": () => ok({ status: config.signedIn ? "alreadySignedIn" : "opened" }),
+    // The mock leaves the page as it is, like GameRush on a computer, and only answers with the orientation.
+    "screen.setOrientation": (p) =>
+      p.orientation === "landscape" || p.orientation === "portrait"
+        ? ok({ orientation: p.orientation })
+        : invalid('orientation must be "landscape" or "portrait".'),
     // The mock's server is this device, so the device clock stands in for the server clock.
     "app.getServerTime": () => ok({ serverTimeMs: Date.now() }),
     "notifications.schedule": (p) => notificationSchedule(p.key, true),

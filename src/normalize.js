@@ -251,6 +251,13 @@ export function signInResultOf(raw) {
     : null;
 }
 
+export function screenOrientationResultOf(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  return raw.orientation === "landscape" || raw.orientation === "portrait"
+    ? { orientation: raw.orientation }
+    : null;
+}
+
 export function notificationScheduleOf(raw) {
   if (!raw || typeof raw !== "object") return null;
   return typeof raw.key === "string" && typeof raw.scheduled === "boolean"

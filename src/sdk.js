@@ -33,6 +33,7 @@ import {
   shopProductsOf,
   shopPurchaseMultiOf,
   shopPurchaseOf,
+  screenOrientationResultOf,
   signInResultOf,
   submitResultOf,
   tradeOf,
@@ -42,7 +43,7 @@ import {
 import { CODES, failure, ok, unsupported } from "./result.js";
 import { createRoom } from "./room.js";
 
-export const VERSION = "0.38.0";
+export const VERSION = "0.39.0";
 const REQUIRED_PROTOCOL_VERSION = 1;
 const PLAYER_STATE_PROTOCOL_VERSION = 2;
 const SHARE_PROTOCOL_VERSION = 3;
@@ -85,6 +86,8 @@ const SHOP_MULTI_PROTOCOL_VERSION = 20;
 const MOTION_PROTOCOL_VERSION = 21;
 // net.lobby, the counts of players waiting in each mode before joining. Older runtimes cannot read them.
 const LOBBY_PROTOCOL_VERSION = 22;
+// screen.setOrientation. Older runtimes cannot turn the game sideways on a phone held upright.
+const SCREEN_PROTOCOL_VERSION = 23;
 // The sku rule GameRush applies when the author registers a product. A sku that cannot exist is rejected
 // here instead of reaching GameRush.
 const SHOP_SKU_PATTERN = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
@@ -167,6 +170,18 @@ export function createGRush(options = {}) {
     revokeProfile: playerCall("player.revokeProfile"),
     requestSignIn: () =>
       mapped("player.requestSignIn", undefined, required(signInResultOf), SIGN_IN_PROTOCOL_VERSION),
+  };
+
+  // GameRush turns the game's screen, and the game sees an ordinary resize. GameRush checks the value, so it is
+  // passed on as it is.
+  const screen = {
+    setOrientation: (orientation) =>
+      mapped(
+        "screen.setOrientation",
+        { orientation },
+        required(screenOrientationResultOf),
+        SCREEN_PROTOCOL_VERSION,
+      ),
   };
 
   const time = {
@@ -743,6 +758,7 @@ export function createGRush(options = {}) {
     launch,
     preview,
     motion,
+    screen,
     analytics,
     net,
     mock: mockBackend.controls,

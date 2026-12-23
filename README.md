@@ -17,7 +17,7 @@ git submodule add https://github.com/gamerush-jp/grush-sdk-js.git vendor/grush-s
 ```
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.38.0/grush-sdk.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.39.0/grush-sdk.js"></script>
 ```
 
 CDN から読むときは版を固定すること（`@main` だと、アップロード済みのビルドの挙動が後から変わる）。
@@ -56,7 +56,7 @@ CDN から読むときは版を固定すること（`@main` だと、アップ�
 型（`grush-sdk.d.ts`）が入っているので、別のパッケージは要らない。npm には出していないので、GitHub から版を固定して入れる。
 
 ```bash
-npm install github:gamerush-jp/grush-sdk-js#v0.38.0
+npm install github:gamerush-jp/grush-sdk-js#v0.39.0
 ```
 
 ```ts
@@ -116,6 +116,7 @@ if (self.ok) console.log(self.value.pseudoId);
 | `GRush.motion.onMotion(handler)` / `onOrientation(handler)` | 解除関数（端末の傾きと動きを `handler` に渡す。下記） |
 | `GRush.motion.permission()` / `requestPermission()` | `"granted"` / `"prompt"` / `"denied"` / `"unavailable"`（結果オブジェクトではない。`requestPermission` は Promise。下記） |
 | `GRush.motion.screenAngle()` | `0` / `90` / `180` / `270`（同期。ゲームの画面の向き。下記） |
+| `GRush.screen.setOrientation("landscape" \| "portrait")` | `{ orientation }`（ゲームの画面を横向き・縦向きに切り替える。下記） |
 | `GRush.analytics.logOnboardingStep(step, stepName, { fields })` | `true` / `false`（同期。下記） |
 | `GRush.analytics.logFunnelStep(funnel, funnelSessionId, step, stepName, { fields })` | `true` / `false`（同期） |
 | `GRush.analytics.logCustomEvent(name, value = 1, { fields })` | `true` / `false`（同期） |
@@ -518,12 +519,36 @@ if ((await GRush.motion.requestPermission()) === "prompt") {
 ```
 
 - `onMotion` の `reading` は `{ acceleration, accelerationIncludingGravity, rotationRate, screenAngle }`。3つのベクトルはどれも `{ x, y, z }` で、端末ではなくゲームの画面の軸（`x` は右、`y` は上、`z` は画面から手前）。`acceleration` と `accelerationIncludingGravity` は m/s²、`rotationRate` は度/秒。測れない値は `null`（ジャイロの無い端末の `rotationRate` など）
-- 画面を上に向けて平らに置くと `accelerationIncludingGravity.z` が約 9.8、画面を立てて持つと `y` が約 9.8。画面の右を下げると `x` が負、画面の上を下げると `y` が負になる。iOS と Android で向きが逆になる違いは GameRush がそろえる。強制横画面で GameRush がゲームを回しているときと、端末を横に持ったときも、ゲームの画面の上が `y` の正になる
+- 画面を上に向けて平らに置くと `accelerationIncludingGravity.z` が約 9.8、画面を立てて持つと `y` が約 9.8。画面の右を下げると `x` が負、画面の上を下げると `y` が負になる。iOS と Android で向きが逆になる違いは GameRush がそろえる。横向きモードで GameRush がゲームを回しているときと、端末を横に持ったときも、ゲームの画面の上が `y` の正になる
 - `onOrientation` の `reading` は `deviceorientation` の角度 `{ alpha, beta, gamma, absolute, screenAngle }`（度）で、端末の軸のまま。画面の向きに合わせるときは `screenAngle`（ゲームの画面の向き。時計回りの角度）を使う
 - 値が届くのはゲームが前面で動いている間だけで、止めている間と閲覧中のプレビューの間は届かない。端末の多くで 1 秒に約 60 回届く。最後の `handler` を外すと、GameRush はセンサーを止める
-- iOS では、どれかのゲームで一度許可すると、GameRush を開き直すまではどのゲームでも聞かれない。まだ許可が無いと `requestPermission()` が `"prompt"` を返し、プレイヤーがゲームの画面を次にタップしたときに GameRush が許可を求める。タップを待たずに傾きだけで始まるゲームは、`"prompt"` の間「画面をタップしてください」のように案内する
+- iOS のブラウザでは、どれかのゲームで一度許可すると、GameRush を開き直すまではどのゲームでも聞かれない。iOS のアプリでは、アプリ 1.15.0 から確認を出さない。まだ許可が無いと `requestPermission()` が `"prompt"` を返し、プレイヤーがゲームの画面を次にタップしたときに GameRush が許可を求める。タップを待たずに傾きだけで始まるゲームは、`"prompt"` の間「画面をタップしてください」のように案内する
 - `requestPermission()` は許可を確かめた結果を返す（`onMotion`・`onOrientation` の登録でも同じく求めるので、案内が要らなければ呼ばなくてもよい）。`permission()` は今わかっている状態をすぐ返すだけで、iOS では、ほかのゲームで許可済みでも、購読するか `requestPermission()` を呼んで確かめ終わるまでは `"prompt"` を返す。始めの判断には `await requestPermission()` の結果を使う。`"granted"` は許された、`"denied"` は断られた、`"unavailable"` はセンサーの API の無いブラウザか、`protocolVersion` 21 未満の GameRush か、GameRush の外
 - モックはセンサーを読まない。`GRush.mock.emitMotion(reading)`・`GRush.mock.emitOrientation(reading)` で値を届け、`GRush.mock.setMotionPermission(state)`（既定 `"granted"`）と `GRush.mock.setScreenAngle(angle)`（既定 `0`）で状態を決める。許可が `"granted"` でない間は届けない
+
+### 画面の向き
+
+ゲームの画面を横向きか縦向きに切り替える。起動したときは縦向きなので、横長のゲームは起動したらすぐ呼ぶ。
+
+```js
+function fit() {
+  canvas.width = innerWidth;
+  canvas.height = innerHeight;
+}
+addEventListener("resize", fit); // 画面が回ると幅と高さが入れ替わり、resize が届く
+fit();
+
+await GRush.screen.setOrientation("landscape"); // 縦向きに戻すときは "portrait"
+```
+
+- 横向きにすると、GameRush はスマートフォンを縦に持っている間、ゲームの画面を時計回りに 90 度回す。プレイヤーは端末を反時計回りに倒し、横に持って遊ぶ。画面の下にあった GameRush の帯は、縦に持ったときと同じ端に残る
+- 端末を横に倒して画面がもう横長になっている間と、パソコンでは回さない。パソコンの縦長の窓では、横長のゲームが窓の幅に合わせて小さく見える
+- 結果の `orientation` は受け取った向きで、画面が回ったかどうかではない。画面の形は `innerWidth` と `innerHeight` で見る
+- 向きを覚えるのはゲームが動いている間だけで、開き直すと縦向きへ戻る。遊びの途中で何度切り替えてもよい（メニューは縦、本編は横など）
+- 閲覧中のプレビューの間も効き、カードの中のゲームが横向きになる
+- タッチの座標・`innerWidth`・`GRush.motion` の値は、回った後の画面の軸で届くので、ゲームの側で直さない
+- ほかの値は `invalidParams`、0.5 秒に 1 回より多く呼ぶと（続けて 5 回までは通る）`rateLimited`、`protocolVersion` 23 未満の GameRush と GameRush の外では `unsupported`
+- モックは画面を回さず、受け取った向きを返す
 
 ### アナリティクス
 

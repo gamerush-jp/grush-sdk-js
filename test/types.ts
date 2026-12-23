@@ -11,6 +11,7 @@ import GRush, {
   type GRushShopDuplicatePolicy,
   type GRushShopItemType,
   type GRushShopOwnedGrant,
+  type GRushScreenOrientation,
   type GRushSignInStatus,
   type JsonValue,
 } from "../grush-sdk";
@@ -126,6 +127,12 @@ async function useSdk(): Promise<void> {
   void lobbyTopology;
   // @ts-expect-error lobby takes the queries.
   await GRush.net.lobby();
+
+  const turned = await GRush.screen.setOrientation("landscape");
+  const orientation: GRushScreenOrientation | null = turned.ok ? turned.value.orientation : null;
+  void orientation;
+  // @ts-expect-error only "landscape" and "portrait" are orientations.
+  await GRush.screen.setOrientation("auto");
 
   const asked = await GRush.player.requestSignIn();
   const signInStatus: GRushSignInStatus | null = asked.ok ? asked.value.status : null;

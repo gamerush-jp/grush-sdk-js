@@ -37,6 +37,7 @@ const INVOKERS = {
   "player.requestProfile": (apis) => apis.Player?.requestProfile(),
   "player.revokeProfile": (apis) => apis.Player?.revokeProfile(),
   "player.requestSignIn": (apis) => apis.Player?.requestSignIn?.(),
+  "screen.setOrientation": (apis, p) => apis.Screen?.setOrientation?.(p.orientation),
   "app.getServerTime": (apis) => apis.Time?.getServerTime?.(),
   "notifications.schedule": (apis, p) => apis.Notifications?.schedule?.(p.key),
   "notifications.cancel": (apis, p) => apis.Notifications?.cancel?.(p.key),
@@ -118,6 +119,7 @@ function currentApis() {
     Inbox: runtimeApi("Inbox"),
     Trade: runtimeApi("Trade"),
     Shop: runtimeApi("Shop"),
+    Screen: runtimeApi("Screen"),
   };
 }
 

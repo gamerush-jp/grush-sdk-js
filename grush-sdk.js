@@ -1,4 +1,4 @@
-/*! GameRush SDK for JavaScript v0.38.0
+/*! GameRush SDK for JavaScript v0.39.0
  * Docs: https://gamerush.jp/sdk
  * Source: https://github.com/gamerush-jp/grush-sdk-js
  * Issues: https://github.com/gamerush-jp/grush-sdk-js/issues
@@ -2050,6 +2050,10 @@
     if (!raw || typeof raw !== "object") return null;
     return raw.status === "opened" || raw.status === "alreadySignedIn" ? { status: raw.status } : null;
   }
+  function screenOrientationResultOf(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    return raw.orientation === "landscape" || raw.orientation === "portrait" ? { orientation: raw.orientation } : null;
+  }
   function notificationScheduleOf(raw) {
     if (!raw || typeof raw !== "object") return null;
     return typeof raw.key === "string" && typeof raw.scheduled === "boolean" ? { key: raw.key, scheduled: raw.scheduled } : null;
@@ -2241,7 +2245,7 @@
   // src/backend-mock.js
   var MANIFEST_TIMEOUT_MS = 3e3;
   var MOCK_ANALYTICS_MAX_EVENTS = 200;
-  var MOCK_PROTOCOL_VERSION = 22;
+  var MOCK_PROTOCOL_VERSION = 23;
   var MOTION_PERMISSION_STATES = /* @__PURE__ */ new Set(["granted", "prompt", "denied", "unavailable"]);
   var INVITE_MAX_RECIPIENTS = 30;
   var INVITE_MODE_PATTERN = /^[A-Za-z0-9._:-]{1,32}$/;
@@ -2811,6 +2815,8 @@
       // The mock has no sign-in sheet. A guest gets "opened" as from GameRush, and stays a guest until
       // mock.config.signedIn is changed.
       "player.requestSignIn": () => ok({ status: config.signedIn ? "alreadySignedIn" : "opened" }),
+      // The mock leaves the page as it is, like GameRush on a computer, and only answers with the orientation.
+      "screen.setOrientation": (p) => p.orientation === "landscape" || p.orientation === "portrait" ? ok({ orientation: p.orientation }) : invalid3('orientation must be "landscape" or "portrait".'),
       // The mock's server is this device, so the device clock stands in for the server clock.
       "app.getServerTime": () => ok({ serverTimeMs: Date.now() }),
       "notifications.schedule": (p) => notificationSchedule(p.key, true),
@@ -3043,6 +3049,7 @@
     "player.requestProfile": (apis) => apis.Player?.requestProfile(),
     "player.revokeProfile": (apis) => apis.Player?.revokeProfile(),
     "player.requestSignIn": (apis) => apis.Player?.requestSignIn?.(),
+    "screen.setOrientation": (apis, p) => apis.Screen?.setOrientation?.(p.orientation),
     "app.getServerTime": (apis) => apis.Time?.getServerTime?.(),
     "notifications.schedule": (apis, p) => apis.Notifications?.schedule?.(p.key),
     "notifications.cancel": (apis, p) => apis.Notifications?.cancel?.(p.key),
@@ -3114,7 +3121,8 @@
       Launch: runtimeApi("Launch"),
       Inbox: runtimeApi("Inbox"),
       Trade: runtimeApi("Trade"),
-      Shop: runtimeApi("Shop")
+      Shop: runtimeApi("Shop"),
+      Screen: runtimeApi("Screen")
     };
   }
   async function callCloudSave(method, params) {
@@ -3360,7 +3368,7 @@
   }
 
   // src/sdk.js
-  var VERSION = "0.38.0";
+  var VERSION = "0.39.0";
   var REQUIRED_PROTOCOL_VERSION = 1;
   var PLAYER_STATE_PROTOCOL_VERSION = 2;
   var SHARE_PROTOCOL_VERSION = 3;
@@ -3385,6 +3393,7 @@
   var SHOP_MULTI_PROTOCOL_VERSION = 20;
   var MOTION_PROTOCOL_VERSION = 21;
   var LOBBY_PROTOCOL_VERSION = 22;
+  var SCREEN_PROTOCOL_VERSION = 23;
   var SHOP_SKU_PATTERN = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
   var SHOP_ACK_MAX_IDS = 100;
   var UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -3449,6 +3458,14 @@
       requestProfile: playerCall("player.requestProfile"),
       revokeProfile: playerCall("player.revokeProfile"),
       requestSignIn: () => mapped("player.requestSignIn", void 0, required(signInResultOf), SIGN_IN_PROTOCOL_VERSION)
+    };
+    const screen = {
+      setOrientation: (orientation) => mapped(
+        "screen.setOrientation",
+        { orientation },
+        required(screenOrientationResultOf),
+        SCREEN_PROTOCOL_VERSION
+      )
     };
     const time = {
       getServerTime: () => mapped("app.getServerTime", void 0, required(serverTimeOf), SERVER_TIME_PROTOCOL_VERSION)
@@ -3936,6 +3953,7 @@
       launch,
       preview,
       motion,
+      screen,
       analytics,
       net,
       mock: mockBackend.controls

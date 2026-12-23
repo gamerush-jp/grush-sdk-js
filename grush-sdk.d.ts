@@ -613,8 +613,12 @@ export type GRushSignInResult = { status: GRushSignInStatus };
  */
 export type GRushMotionPermission = "granted" | "prompt" | "denied" | "unavailable";
 
+/** `screen.setOrientation` に渡す画面の向き。`"landscape"` は横向き、`"portrait"` は縦向き（起動したときの向き）。 */
+export type GRushScreenOrientation = "landscape" | "portrait";
+export type GRushScreenOrientationResult = { orientation: GRushScreenOrientation };
+
 /**
- * ゲームの画面の向き。端末の向きと、GameRush が強制横画面でゲームを回した角度を足した、時計回りの角度。
+ * ゲームの画面の向き。端末の向きと、GameRush が横向きモードでゲームを回した角度を足した、時計回りの角度。
  * `motion.onMotion` の値はこの角度の分を直した後のもの。
  */
 export type GRushScreenAngle = 0 | 90 | 180 | 270;
@@ -1385,6 +1389,24 @@ export interface GRushSdk {
     onMotion(handler: (reading: GRushMotionReading) => void): () => void;
     /** 端末の向きの角度を受ける。届き方は `onMotion` と同じ。 */
     onOrientation(handler: (reading: GRushOrientationReading) => void): () => void;
+  };
+  screen: {
+    /**
+     * ゲームの画面を横向き（`"landscape"`）か縦向き（`"portrait"`）に切り替える。起動したときは縦向きで、ゲームを
+     * 開き直すたびに縦向きへ戻る。横長のゲームは、起動したらすぐ `"landscape"` で呼ぶ。
+     *
+     * 横向きにすると、GameRush はスマートフォンを縦に持っている間、ゲームの画面を時計回りに 90 度回し、横に持って
+     * 遊べるようにする。ゲームから見ると、画面の幅と高さが入れ替わって `resize` が届くだけなので、canvas の大きさは
+     * `resize` のたびに合わせ直す。端末を横に倒して画面がもう横長になっている間と、パソコンでは回さない。
+     *
+     * 結果は受け取った向きで、画面が回ったかどうかではない。画面の形は `innerWidth` と `innerHeight` で見る。
+     * ほかの値は `invalidParams`、0.5 秒に 1 回より多く呼ぶと（続けて 5 回までは通る）`rateLimited`、
+     * `protocolVersion` 23 未満の GameRush と GameRush の外では `unsupported`。`protocolVersion` が 23 以上でも、
+     * アプリ側が古いと `unsupported` が返る。
+     */
+    setOrientation(
+      orientation: GRushScreenOrientation,
+    ): Promise<GRushResult<GRushScreenOrientationResult>>;
   };
   /**
    * 作者のアナリティクスへ送るイベント。ほかの API と違い、どれも同期で `boolean` を返し、例外を投げない。

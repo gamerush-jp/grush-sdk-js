@@ -26,12 +26,12 @@ if (state === "prompt") {
 }
 ```
 
-値は端末ではなくゲームの画面の軸で届きます。`x` は画面の右、`y` は画面の上、`z` は画面から手前です。iOS と Android で向きが逆になる違いと、強制横画面で GameRush がゲームを回しているときや端末を横に持ったときの軸の入れ替わりは、GameRush がそろえます。
+値は端末ではなくゲームの画面の軸で届きます。`x` は画面の右、`y` は画面の上、`z` は画面から手前です。iOS と Android で向きが逆になる違いと、横向きモード（[画面の向き](screen.md#screen)）で GameRush がゲームを回しているときや端末を横に持ったときの軸の入れ替わりは、GameRush がそろえます。
 
 - `onMotion` には `acceleration`（重力を除いた加速度、m/s²）・`accelerationIncludingGravity`（重力を含む加速度、m/s²）・`rotationRate`（各軸の回りの回転の速さ、度/秒）が届きます。画面を上に向けて平らに置くと `accelerationIncludingGravity.z` が約 9.8、画面を立てて持つと `y` が約 9.8 です。画面の右を下げると `x` が負、画面の上を下げると `y` が負になります。測れない値は `null` です（ジャイロの無い端末の `rotationRate` など）。
 - `onOrientation` には `deviceorientation` の角度 `alpha`・`beta`・`gamma`（度）が端末の軸のまま届きます。画面の向きに合わせるときは、一緒に届く `screenAngle`（ゲームの画面の向き。時計回りの 0・90・180・270）を使ってください。
 - 値が届くのは、ゲームが前面で動いている間だけです。一時停止の間と閲覧中のプレビューの間は届きません。端末の多くで 1 秒に約 60 回届きます。最後の購読を解除すると、GameRush はセンサーを止めます。
-- iOS では、どれかのゲームで一度許可すると、GameRush を開き直すまではどのゲームでも聞かれません。まだ許可が無いと `requestPermission()` が `"prompt"` を返し、プレイヤーがゲームの画面を次にタップしたときに GameRush が許可を求めます。タップせずに傾きだけで始まるゲームは、`"prompt"` の間はタップを促してください。
+- iOS のアプリでは確認は出ません（アプリ 1.15.0 から）。iOS のブラウザでは、どれかのゲームで一度許可すると、GameRush を開き直すまではどのゲームでも聞かれません。まだ許可が無いと `requestPermission()` が `"prompt"` を返し、プレイヤーがゲームの画面を次にタップしたときに GameRush が許可を求めます。タップせずに傾きだけで始まるゲームは、`"prompt"` の間はタップを促してください。
 - `permission()` は今わかっている状態をすぐ返します。iOS では、ほかのゲームで許可済みでも、購読するか `requestPermission()` を呼んで確かめ終わるまでは `"prompt"` を返します。始めの判断には `await requestPermission()` の結果を使ってください。
 - `"denied"` は許可が断られた、`"unavailable"` はセンサーの API の無いブラウザか、`protocolVersion` 21 未満の GameRush か、GameRush の外です。センサーが無くても遊べるように、タッチやキーの操作も用意してください。
 - ローカルのモックはセンサーを読みません。`GRush.mock.emitMotion(reading)` と `GRush.mock.emitOrientation(reading)` で値を届け、`GRush.mock.setMotionPermission(state)` で許可の状態を、`GRush.mock.setScreenAngle(angle)` で画面の向きを試せます。
