@@ -76,6 +76,7 @@ Unity と判別されたビルドは、出力フォルダの `index.html` と `T
 - GDevelop と判別されたビルドは、書き出した `index.html` を使わずに、GameRush 側のプレイヤーで起動します。このプレイヤーはローディングバーを出します。`index.html` からは読み込むスクリプトの一覧だけを読みます。
 - 基準解像度は、プロジェクトの設定のゲームの解像度（幅と高さ）を使います。Studio で基準解像度を入れた場合は、入れた値を使います。
 - **`index.html` を手で書き換えた内容は、GameRush のプレイヤーには載りません。`index.html` が外部のサイトのスクリプトを読み込んでいるときや、ビルドに無いファイルを読み込んでいるときは、GDevelop として取り込まず、Web として `index.html` をそのまま使います。**
+- [閲覧中のプレビュー](pause-and-touch.md#pause-preview)に対応するときは、`index.html` の `<head>` に `<meta name="grush-preview" content="on">` を置いてください。印のあるビルドは Web として取り込み、`index.html` をそのまま使います。ローディングバーは出ません。
 - 3D のモデル（`.glb`）と LDtk のタイルマップ（`.ldtk`）も上げられます。ソースマップ（`.js.map`）は取り込みのときに除きます。
 
 <a id="phaser"></a>

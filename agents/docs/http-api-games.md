@@ -10,10 +10,13 @@
 |---|---|---|
 | `GET /api/games` | `games:read` | 自分のゲームと、共同制作者として加わっているゲームの一覧 |
 | `GET /api/games/:id` | `games:read` | ゲーム1本と最新ビルド |
+| `GET /api/games/:id/builds` | `games:read` | ビルドの一覧（新しい順に 50 件まで） |
 | `POST /api/games` | `games:create` | ゲームの新規作成 |
 | `PATCH /api/games/:id` | `games:write` | タイトル・説明・遊び方とそれらの言語と訳・元 URL・サムネイル・実況ポリシー・公開設定の変更 |
 
-`GET` の応答は `{ games: [...] }` / `{ game }` です。各ゲームには `id`・`title`・`visibility`・`review_status`・`requested_visibility`・`streaming_policy`・`thumb_url`・`thumb_wide_url`・`thumb_tall_url`・`play_count` などと、最新ビルドの `latestBuild` が入ります。`public` のゲームで最新ビルドが審査待ちか差し戻しのあいだは、配信中の承認済みのビルドが `publishedBuild` に入ります（それ以外は `null`）。`latestBuild` と `publishedBuild` に、ビルドのファイルの一覧（`file_manifest`）は入りません。`approved_build_id` は承認済みのビルドの id です。`leaderboard_manifest_build_id` は、`grush.json` のランキングの定義を承認の時点まで繰り延べているビルドの id で、繰り延べていなければ `null` です。`title` と `description` から読んだハッシュタグは、全角と半角などの互換の違いと大文字・小文字をそろえ `#` を外した形で、タイトル、説明の順に `hashtags` に入ります。`hashtags` はタイトルか説明を書くときに書くので、タイトルや説明に `#` があっても `hashtags` に無いタグを持つ作品があり、タイトルか説明を保存し直すと入ります。既定の文面を書いた言語は `source_locale` に、言語ごとの訳は `localizations` に入ります（[訳を書く](http-api-games.md#games-localizations)）。`entryUrl` は、最新ビルドが `ready` のときのその入口の HTML の URL で、それ以外は `null` です。`viewerRole` は呼んだ人の立場（`owner` か `collaborator`）、`viewerCanAdminister` はオーナーにだけできる操作（ゲームの削除・オーナーの譲渡・共同制作者の管理）ができるかです。
+`GET` の応答は `{ games: [...] }` / `{ game }` です。各ゲームには `id`・`title`・`visibility`・`review_status`・`requested_visibility`・`streaming_policy`・`thumb_url`・`thumb_wide_url`・`thumb_tall_url`・`play_count` などと、最新ビルドの `latestBuild` が入ります。`public` のゲームで最新ビルドが審査待ち・差し戻し・承認の後の公開待ちのあいだは、配信中の承認済みのビルドが `publishedBuild` に入ります（それ以外は `null`）。`latestBuild` と `publishedBuild` に、ビルドのファイルの一覧（`file_manifest`）は入りません。`approved_build_id` は承認済みのビルドの id です。`leaderboard_manifest_build_id` は、`grush.json` のランキングの定義を承認の時点まで繰り延べているビルドの id で、繰り延べていなければ `null` です。`title` と `description` から読んだハッシュタグは、全角と半角などの互換の違いと大文字・小文字をそろえ `#` を外した形で、タイトル、説明の順に `hashtags` に入ります。`hashtags` はタイトルか説明を書くときに書くので、タイトルや説明に `#` があっても `hashtags` に無いタグを持つ作品があり、タイトルか説明を保存し直すと入ります。既定の文面を書いた言語は `source_locale` に、言語ごとの訳は `localizations` に入ります（[訳を書く](http-api-games.md#games-localizations)）。`entryUrl` は、最新ビルドが `ready` のときのその入口の HTML の URL で、それ以外は `null` です。`viewerRole` は呼んだ人の立場（`owner` か `collaborator`）、`viewerCanAdminister` はオーナーにだけできる操作（ゲームの削除・オーナーの譲渡・共同制作者の管理）ができるかです。
+
+`GET /api/games/:id/builds` の応答は `{ builds: [...] }` で、`ready` のビルドを新しい順に返します。各ビルドには `id`・`version`・`created_at`・`total_bytes`・`engine` などと、`isLatest`（最新ビルドか）・`isServed`（今配っているビルドか）・`reviewApproved`（審査を通ったか）・`awaits_publish`（公開しないで上げて、まだ公開していないか）が入ります。最新と配信中のビルドは、50 件より古くても入ります。
 
 <a id="games-create"></a>
 ### ゲームを作る

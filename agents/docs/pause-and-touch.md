@@ -37,7 +37,7 @@ HTML の `<head>` に `<meta name="grush-preview" content="on">` を置いたゲ
 - `window.GRushPreview.active` が `true` の間がプレビューです。変わるたびに `window.GRushPreview.onChange(handler)` の `handler` が `active` を受け取り、`window` に `grush:preview` イベント（`detail` は `{ active }`）が届きます。`onChange` の戻り値を呼ぶと受け取りをやめます。
 - プレビューの間は、ゲームからは `visibilityState` が visible に見え、`requestAnimationFrame` とタイマーが進みます。音は、ゲームが鳴らしても出ません。
 - **プレビューの間はセーブしないでください。** プレイヤーが遊んだ進行ではありません。
-- プレビューはプレイに数えません。`GRushAnalytics` のイベントは記録されず（`false` が返ります）、スコアの送信・公開プレイヤー状態の通報・マルチプレイの入室は `unavailable` で断られ、受信箱と交換所の通報は確認を出さずに `reported: false` で返ります。コメントに添えるスクショにも、プレビューの画面は使われません。
+- プレビューはプレイに数えません。`GRushAnalytics` のイベントは記録されず（`false` が返ります）、次の呼び出しは `unavailable` で断られます: スコアの送信、トロフィーの獲得、ログインボーナスの受け取り、公開プレイヤー状態の書き込みと通報、受信箱の送信・既読・削除、交換所の出品・成立・取り下げ・受け取り、購入の受け取り、マルチプレイの入室と待っている人の数の読み取り、通知の予約と取り消し、サインインの促し。受信箱と交換所の通報は、確認を出さずに `reported: false` で返ります。ランキングや受信箱などの読み取りは、プレビューの間もできます。コメントに添えるスクショにも、プレビューの画面は使われません。
 - HTML の要素・CSS・SVG だけで描くゲームは、プレビューを始めてすぐにサムネが外れます。canvas に描くゲームは、最初に描いたときに外れます。
 - プレイヤーがプレイを始めると `active` が `false` になります。そこで本編を始めてください。音はそのときから出ます。
 - プレイを始めたゲームは、閲覧モードへ戻っても、遊んでいた画面のまま止めます。プレビューには戻さず、`active` は `false` のままです。別のカードへ送ってから戻ってゲームを読み込み直したときは、またプレビューになることがあります。
@@ -54,6 +54,11 @@ function applyPreview(active) {
 GRush.preview.onChange(applyPreview);
 applyPreview(GRush.preview.isActive());
 ```
+
+フィードに出る前に、Studio の作品の画面の「プレビューで開く」で確かめられます。最新のビルドがプレビューの状態で開き、「プレイを始める」を押すと `active` が `false` になります。ランキングやセーブなどの機能は止まっています。
+
+- Studio からアップロードした Unity と Godot のビルドは、プレビューの対象になりません。書き出した `index.html` の代わりに、GameRush 側のプレイヤーで起動するためです。
+- GDevelop の書き出しは、`index.html` に印を置くと、Web として `index.html` をそのまま使います。GameRush 側のプレイヤーのローディングバーは出ません。
 
 <a id="touch"></a>
 ## タッチ操作とスクショ

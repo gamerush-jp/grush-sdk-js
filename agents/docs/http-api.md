@@ -48,7 +48,7 @@ curl "https://gamerush.jp/api/games" \
 | 422 | アップロードしたビルドの中身の検査で弾かれた。作成の冪等キーを違う本文で使った（`operation.bodyMismatch`） |
 | 503 | サービス全体を止めている（`service.suspended`）か、アップロードの機能を止めている（`service.featureDisabled`、`params.feature` が `uploads`）。ビルドの完了の一時的な失敗でも返る |
 
-アップロードの機能を止めている間に `503` になるのは、ゲームの作成（`POST /api/games`）、ビルドの作成（`POST /api/games/:id/builds`）と完了（`POST /api/builds/:id/complete`）、サムネイルなど画像の項目を含む `PATCH /api/games/:id` です。読み取りと、画像を含まない設定の変更は通ります。
+アップロードの機能を止めている間に `503` になるのは、ゲームの作成（`POST /api/games`）、ビルドの作成（`POST /api/games/:id/builds`）と完了（`POST /api/builds/:id/complete`）と公開（`POST /api/builds/:id/publish`）、サムネイルなど画像の項目を含む `PATCH /api/games/:id` です。読み取りと、画像を含まない設定の変更は通ります。
 
 **止めているときの `503` の応答には `Retry-After: 300` が付きます。止めている間は何度呼んでも同じなので、すぐに再試行せず、`Retry-After` の秒数だけ待ってから呼び直してください。`Retry-After` の無い `503` は一時的な失敗で、少し待てば呼び直せます。**
 

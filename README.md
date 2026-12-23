@@ -539,7 +539,7 @@ applyPreview(GRush.preview.isActive());
 
 - `isActive()` はプレビューの間 `true`。`onChange` の `handler` は、プレビューが始まったときに `true`、プレイヤーがプレイを始めたときに `false` で呼ばれる。登録した時点の状態では呼ばれないので、最初の状態は `isActive()` で読む
 - プレビューの間、プレイヤーの操作はゲームに届かず、音は鳴らない。プレイを始めると音が戻る
-- プレビューはプレイではない。プレビューの間はセーブしない。スコアの送信・公開プレイヤー状態の通報・部屋への参加は `unavailable` で断られ、アナリティクスのイベントは送られない
+- プレビューはプレイではない。プレビューの間はセーブしない。アナリティクスのイベントは送られず、次の呼び出しは `unavailable` で断られる: スコアの送信・トロフィーの獲得・ログインボーナスの受け取り・公開プレイヤー状態の書き込みと通報・受信箱の送信と既読と削除・交換所の出品と成立と取り下げと受け取り・購入の受け取り（`shop.ack`）・部屋への参加・待っている人の数の読み取り（`net.lobby`）・通知の予約と取り消し・サインインの促し。受信箱と交換所の通報は、確認を出さずに `false` を返す。ランキングや受信箱などの読み取りは、プレビューの間もできる
 - プレイを始めた後は、閲覧モードへ戻ってもプレビューにならず、遊んだ画面のまま止まる。別のカードへ送ってから戻ってゲームを読み込み直したときは、またプレビューになることがある
 - 印の無いゲーム、プレビューを持たない GameRush、GameRush の外では、`isActive()` はいつも `false` で、`handler` は呼ばれない。プレビューが無くても、ふつうに遊べるように書く
 - `GRush.configure({ backend })` でバックエンドを切り替えても、`onChange` の購読は新しいバックエンドへ移って続く
@@ -841,7 +841,7 @@ await GRush.rewards.claim("daily-bonus", { operationId: "op-2" }); // 受け取�
 GRush.mock.resetReward("daily-bonus"); // もう一度受け取れる
 ```
 
-`GRush.mock.setPreview(active)` は、閲覧中のプレビューを始める（`true`）・終える（`false`）。`GRush.preview.isActive()` が変わり、`GRush.preview.onChange` の `handler` を呼ぶ。同じ値なら何もしない。`reset()` で `false` に戻る。GameRush はプレビューの間、スコアの送信・公開プレイヤー状態の通報・部屋への参加を断り、アナリティクスのイベントを送らないが、モックはどれも通す。
+`GRush.mock.setPreview(active)` は、閲覧中のプレビューを始める（`true`）・終える（`false`）。`GRush.preview.isActive()` が変わり、`GRush.preview.onChange` の `handler` を呼ぶ。同じ値なら何もしない。`reset()` で `false` に戻る。GameRush はプレビューの間、スコアの送信や受信箱の送信などを断り（断る呼び出しの一覧は上の「閲覧中のプレビュー」）、アナリティクスのイベントを送らないが、モックはどれも通す。
 
 `GRush.mock.previewPlayerState(pseudoId, payload, { revision, rating })` は、`GRush.playerState.onPreview` の `handler` に確認用の表示の状態を渡す。渡すのは呼び出しの後（非同期）で、`handler` が無ければ次に登録したときに渡す。`revision` は省略すると 1、`rating` は省略すると `null`。形が合わなければ何もせず `false` を返す。
 
