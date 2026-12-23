@@ -14,7 +14,7 @@
 | `POST /api/games` | `games:create` | ゲームの新規作成 |
 | `PATCH /api/games/:id` | `games:write` | タイトル・説明・遊び方とそれらの言語と訳・元 URL・サムネイル・実況ポリシー・公開設定の変更 |
 
-`GET` の応答は `{ games: [...] }` / `{ game }` です。各ゲームには `id`・`title`・`visibility`・`review_status`・`requested_visibility`・`streaming_policy`・`thumb_url`・`thumb_wide_url`・`thumb_tall_url`・`play_count` などと、最新ビルドの `latestBuild` が入ります。`public` のゲームで最新ビルドが審査待ち・差し戻し・承認の後の公開待ちのあいだは、配信中の承認済みのビルドが `publishedBuild` に入ります（それ以外は `null`）。`latestBuild` と `publishedBuild` に、ビルドのファイルの一覧（`file_manifest`）は入りません。`approved_build_id` は承認済みのビルドの id です。`leaderboard_manifest_build_id` は、`grush.json` のランキングの定義を承認の時点まで繰り延べているビルドの id で、繰り延べていなければ `null` です。`title` と `description` から読んだハッシュタグは、全角と半角などの互換の違いと大文字・小文字をそろえ `#` を外した形で、タイトル、説明の順に `hashtags` に入ります。`hashtags` はタイトルか説明を書くときに書くので、タイトルや説明に `#` があっても `hashtags` に無いタグを持つ作品があり、タイトルか説明を保存し直すと入ります。既定の文面を書いた言語は `source_locale` に、言語ごとの訳は `localizations` に入ります（[訳を書く](http-api-games.md#games-localizations)）。`entryUrl` は、最新ビルドが `ready` のときのその入口の HTML の URL で、それ以外は `null` です。`viewerRole` は呼んだ人の立場（`owner` か `collaborator`）、`viewerCanAdminister` はオーナーにだけできる操作（ゲームの削除・オーナーの譲渡・共同制作者の管理）ができるかです。
+`GET` の応答は `{ games: [...] }` / `{ game }` です。各ゲームには `id`・`title`・`visibility`・`review_status`・`requested_visibility`・`streaming_policy`・`thumb_url`・`thumb_wide_url`・`thumb_tall_url`・`thumb_tall_localizations`（言語ごとの 9:16。`{"en": "<URL>"}`）・`play_count` などと、最新ビルドの `latestBuild` が入ります。`public` のゲームで最新ビルドが審査待ち・差し戻し・承認の後の公開待ちのあいだは、配信中の承認済みのビルドが `publishedBuild` に入ります（それ以外は `null`）。`latestBuild` と `publishedBuild` に、ビルドのファイルの一覧（`file_manifest`）は入りません。`approved_build_id` は承認済みのビルドの id です。`leaderboard_manifest_build_id` は、`grush.json` のランキングの定義を承認の時点まで繰り延べているビルドの id で、繰り延べていなければ `null` です。`title` と `description` から読んだハッシュタグは、全角と半角などの互換の違いと大文字・小文字をそろえ `#` を外した形で、タイトル、説明の順に `hashtags` に入ります。`hashtags` はタイトルか説明を書くときに書くので、タイトルや説明に `#` があっても `hashtags` に無いタグを持つ作品があり、タイトルか説明を保存し直すと入ります。既定の文面を書いた言語は `source_locale` に、言語ごとの訳は `localizations` に入ります（[訳を書く](http-api-games.md#games-localizations)）。`entryUrl` は、最新ビルドが `ready` のときのその入口の HTML の URL で、それ以外は `null` です。`viewerRole` は呼んだ人の立場（`owner` か `collaborator`）、`viewerCanAdminister` はオーナーにだけできる操作（ゲームの削除・オーナーの譲渡・共同制作者の管理）ができるかです。
 
 `GET /api/games/:id/builds` の応答は `{ builds: [...] }` で、`ready` のビルドを新しい順に返します。各ビルドには `id`・`version`・`created_at`・`total_bytes`・`engine` などと、`isLatest`（最新ビルドか）・`isServed`（今配っているビルドか）・`reviewApproved`（審査を通ったか）・`awaits_publish`（公開しないで上げて、まだ公開していないか）が入ります。最新と配信中のビルドは、50 件より古くても入ります。
 
@@ -199,6 +199,7 @@ curl -X PUT "$UPLOAD_URL" --data-binary @thumb.png
 | `thumbnailOg` | `thumbnail-og` | SNS の共有カード用の静止 jpg、1MB まで。GIF と WebP のときだけ使い、png / jpg では無視 |
 | `thumbnailWide` | `thumbnail-wide` | 横長の 16:9（ホームのカードと、横長に表示したフィード）。推奨 1280×720 の png / jpg / webp / gif、1MB まで |
 | `thumbnailTall` | `thumbnail-tall` | 縦長の 9:16（縦長に表示したフィード）。推奨 1080×1920 の png / jpg / webp / gif、1MB まで |
+| `thumbnailTallLocalizations` | `thumbnail-tall-<言語>` | 言語ごとの 9:16。静止画の png / jpg / webp、1枚 1MB まで。`PATCH` だけで受け付け、`POST /api/games` では受けない |
 | `thumbSound` | `thumb-sound` | サムネイル音（フィードでカードを選んでいる間に流れる音）。mp3 / m4a、20 秒・512KB まで。`PATCH` だけで受け付け、`thumbSoundGain` が必須 |
 
 - 各フィールドは `{ fileName, size, contentType }` です。形式は `fileName` の拡張子で決まります。
@@ -207,4 +208,8 @@ curl -X PUT "$UPLOAD_URL" --data-binary @thumb.png
 - `thumbnailWide` / `thumbnailTall` は `thumbnail` と独立しています。片方だけ送っても構いませんし、正方形を差し替えても 16:9・9:16 は残ります。
 - アニメーション WebP の `thumbnail` に `thumbnailSmall` を送らなければ、一覧向けの縮小版をアニメーションを保ったままサーバが後から作ります。GIF と違い `thumbnailSmall` / `thumbnailLarge` は無視されず、送った派生はそれを使う面でそのまま出ます。
 - 16:9・9:16 を外して正方形へ戻すときは、`PATCH` に `clearThumbnailWide: true` / `clearThumbnailTall: true` を送ります。同じ呼び出しでファイルも送った場合はファイルが優先されます。
+- `thumbnailTallLocalizations` の値は `{ "en": { fileName, size, contentType }, "ko": null }` です。送った言語だけが変わり、`null` でその言語の絵を外します。絵の無い言語には `thumbnailTall` を出します。何言語か変えるときは、1回の `PATCH` にまとめてください。
+- 言語ごとの 9:16 に、GIF・APNG・アニメーション WebP は使えません。中身が静止画の JPEG・PNG・WebP でないファイルは、`PATCH` と `PUT` が通っても配信されず、その言語の絵が欠けます。
+- ほかの操作が言語ごとの 9:16 を同時に変えていたときは、保存せずに `409` `media.localizationsChanged` を返します。`GET /api/games/:id` で読み直してから、やり直してください。
+- `clearThumbnailTall` で 9:16 を外しても、言語ごとの絵は残ります。
 - `thumbSound` には、音量をそろえる再生の倍率 `thumbSoundGain`（正の数）を一緒に送ります。0.25〜2 の外の値は範囲に寄せて保存します。Studio は音の大きさを測ってこの値を決めます。長さ（20 秒まで）はサーバでは確かめないので、送る前に確かめてください。外すときは `clearThumbSound: true` を送ります。
