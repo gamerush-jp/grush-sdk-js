@@ -44,7 +44,7 @@ curl -X POST "https://gamerush.jp/api/games" \
 | `howToPlay` | 任意。遊び方（操作やルール）。2000 文字まで（前後の空白を除いた文字数）。100 文字以上を勧めるが、短くても空でも作れる。空文字と省略は `null` になる |
 | `sourceLocale` | `title`・`description`・`howToPlay` を書いた言語。`ja` / `en` / `ko` / `zh-Hans` / `zh-Hant` / `id` / `fil` / `vi` / `th` のどれか。省略するか `null` なら未設定（[既定の文面の言語](http-api-games.md#games-source-locale)） |
 | `localizations` | 言語ごとの訳。形と検証は `PATCH` と同じ（[訳を書く](http-api-games.md#games-localizations)）。空の項目と、`title` などの既定の文面と同じ訳は保存されない。`sourceLocale` を指定したときは、保存した後にその言語の訳が残る要求は 400（`localizations.sourceLocale`）。既定と同じ文面か空の項目だけなら、正規化で落ちて残らないので通る（[既定の文面の言語](http-api-games.md#games-source-locale)） |
-| `visibility` | `public` / `unlisted` / `private`。`unlisted` と `private` は指定した可視性で作られる。`public` を指定したゲームは原則 `private` で始まり、最初のビルドが完了した時点で審査に積まれる（オーナー本人が審査免除の作者か管理者なら審査を経ずに `public` で作られる）。省くか、ほかの値（`Public` のような打ち間違いを含む）を送ると、エラーにはならず `private` で作られる（`PATCH` ではほかの値は 400） |
+| `visibility` | `public` / `unlisted` / `private`。`unlisted` と `private` は指定した可視性で作られる。`public` を指定したゲームは原則 `private` で始まり、最初のビルドが完了した時点（`publish: false` で作ったビルドでは、[公開した](http-api-builds.md#builds-publish)時点）で審査に積まれ、承認されると `public` になる（オーナー本人が審査免除の作者か管理者なら審査を経ずに `public` で作られる）。省くか、ほかの値（`Public` のような打ち間違いを含む）を送ると、エラーにはならず `private` で作られる（`PATCH` ではほかの値は 400） |
 | `sourceUrl` | 元の配布ページなど。`http` / `https` で 500 文字まで |
 | `streamingPolicy` | 実況ポリシー。下の表を参照 |
 | `streamingPolicyNote` | `conditional` のときだけ保存される条件の説明。500 文字まで |

@@ -22,7 +22,7 @@ await GRush.screen.setOrientation("landscape"); // 縦向きに戻すときは "
 
 **呼ぶまでの向きは、作品の基準解像度で決まります。横長なら横向きモード、縦長なら縦向きモードで始まります。**
 
-- 基準解像度は、Studio で入力した値です。Unity と Godot・GDevelop 以外のビルドで空欄なら、`index.html` の最初の `<canvas>` の `width` と `height` を、Godot と GDevelop では書き出しの解像度を使います。見出しやボタンなどの HTML の部品で画面を組んだゲームでは canvas を使わず、縦向きモードで始まります。思った向きで始まらないときは、起動したらすぐ `setOrientation` を呼ぶか、Studio で基準解像度を入力してください。
+- 基準解像度は、Studio で入力した値です。Unity と Godot・GDevelop 以外のビルドで空欄なら、`index.html` で `width` と `height` の属性を書いた最初の `<canvas>` の値を、Godot と GDevelop では書き出しの解像度を使います。大きさを CSS か JavaScript で決める canvas は読めず、縦向きモードで始まります。見出しやボタンなどの HTML の部品で画面を組んだゲームも同じです。横長のゲームは、起動したらすぐ `setOrientation` を呼ぶか、Studio で基準解像度を入力すると確実です。
 - ゲームに届くのは、ふつうの `resize` だけです。canvas の大きさは、起動したときの1回だけでなく `resize` のたびに合わせ直してください。
 - 端末を横に倒して画面がもう横長になっている間と、パソコンでは回しません。結果の `orientation` は受け取った向きで、画面が回ったかどうかではありません。画面の形は `innerWidth` と `innerHeight` で見てください。
 - 画面の下にある GameRush の帯は、横向きモードでも、端末を縦に持ったときと同じ端に残ります。
