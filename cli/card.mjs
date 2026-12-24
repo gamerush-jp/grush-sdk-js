@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import { ApiError, CliError, requestJson } from "./api.mjs";
+import { isOutcomeUnknown } from "./upload.mjs";
 
 // イベントカード（アップデート・イベント・お知らせ）の投稿。API トークンの event-cards:write で通る。
 
@@ -73,8 +74,8 @@ export async function postCard(input) {
       },
     );
   } catch (error) {
-    // 接続が切れたときとサーバの失敗では、カードができたかどうか分からない。そのまま流し直すと2枚になる。
-    if (error instanceof ApiError && (error.status === null || error.status >= 500)) {
+    // 接続や応答が途中で切れたときとサーバの失敗では、カードができたかどうか分からない。そのまま流し直すと2枚になる。
+    if (error instanceof ApiError && isOutcomeUnknown(error)) {
       throw new CliError(
         `${error.message} カードが投稿されたかどうか分かりません。流し直す前に、Studio（${studioUrl}）の「イベントカード」で確かめてください。`,
       );

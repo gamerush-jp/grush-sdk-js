@@ -17,7 +17,7 @@ git submodule add https://github.com/gamerush-jp/grush-sdk-js.git vendor/grush-s
 ```
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.40.0/grush-sdk.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.41.0/grush-sdk.js"></script>
 ```
 
 CDN から読むときは版を固定すること（`@main` だと、アップロード済みのビルドの挙動が後から変わる）。
@@ -56,7 +56,7 @@ CDN から読むときは版を固定すること（`@main` だと、アップ�
 型（`grush-sdk.d.ts`）が入っているので、別のパッケージは要らない。npm には出していないので、GitHub から版を固定して入れる。
 
 ```bash
-npm install github:gamerush-jp/grush-sdk-js#v0.40.0
+npm install github:gamerush-jp/grush-sdk-js#v0.41.0
 ```
 
 ```ts
@@ -889,6 +889,8 @@ npx -p github:gamerush-jp/grush-sdk-js grush upload ./dist --game <ゲーム ID>
 | `grush login [--cards] [--origin URL]` | 既定のブラウザで GameRush の承認画面を開き、承認するとトークンを保存する。開かないときは表示された URL を開く。5 分で時間切れ。`--cards` でイベントカードの投稿の権限も求める |
 | `grush upload <フォルダ\|zip> --game <ゲーム ID>` | 既存のゲームへビルドを上げる。ゲーム ID は Studio のゲームの URL の末尾 |
 | `grush upload <フォルダ\|zip> --new <タイトル> [--yes]` | ゲームを `private` で作ってからビルドを上げる。作る前に、利用規約への同意と素材の権利の確認を聞く（CI など対話できないところでは、確認した上で `--yes` を付ける） |
+| `grush upload … --no-publish` | 上げるだけにして、公開しない（下の「上げてから公開する」） |
+| `grush publish <ゲーム ID> [ビルド ID] [--wait-after-approval]` | 上げてあるビルドを公開する。ビルド ID を省くと一番新しいビルド（下の「上げてから公開する」） |
 | `grush card post --game <ゲーム ID> --title <タイトル> (--body <本文> \| --body-file <ファイル>) [--kind update\|event\|news] [--starts-at 日時] [--ends-at 日時] [--notify]` | ゲームの概要にイベントカードを投稿する（下の「イベントカードを投稿する」） |
 | `grush whoami`（`status`） | 使うトークンの接続先・権限・期限 |
 | `grush logout` | 保存したトークンを消す |
@@ -899,12 +901,28 @@ npx -p github:gamerush-jp/grush-sdk-js grush upload ./dist --game <ゲーム ID>
 - トークンは `%APPDATA%\GameRush\cli-token.json` / `~/Library/Application Support/GameRush/cli-token.json` / `$XDG_CONFIG_HOME/gamerush/cli-token.json`（無ければ `~/.config/gamerush/`）に、本人だけが読める権限で置く。本人だけに絞れないときは保存しない
 - `grush logout` は手元のファイルを消すだけで、トークンは期限まで有効なまま。もう使わないなら Studio の **API トークン** から失効させる
 - 環境変数 `GRUSH_TOKEN` に Studio で発行した API トークン（`grush_pat_…`）を入れると、保存したトークンの代わりにそれを使う。CI はこちらを使う。`GRUSH_ORIGIN` で接続先を変えられる
-- フォルダの中身をそのまま上げる。zip の中身が1つのフォルダに入っていて、剥がすと一番上に `index.html` が来るとき（と Godot の書き出しになるとき）は、Studio と同じくそのフォルダを剥がす。`__MACOSX` と `.DS_Store`、ソースマップ（`.js.map` / `.css.map`）、圧縮した HTML は除く。パスワード付きの zip と ZIP64 は読めない
-- 上げる前に、GameRush と同じ規則（合計 100MB・2000 ファイル・使える拡張子・パス・入口の `index.html`）で手元を検査する
+- フォルダの中身をそのまま上げる。zip の中身が1つのフォルダに入っていて、剥がすと一番上に `index.html` が来るとき（と Godot の書き出しになるとき）は、Studio と同じくそのフォルダを剥がす。`__MACOSX` と `.DS_Store`、ソースマップ（`.js.map` / `.css.map`）、圧縮した HTML は除く。パスワード付きの zip と ZIP64、ファイル名を UTF-8 として読めない zip（Shift_JIS など）は読めない。ファイル名で断られたら、zip にせずフォルダのまま指定する
+- 上げる前に、GameRush と同じ規則（合計 100MB・2000 ファイル・使える拡張子・パス・入口の `index.html`）で手元を検査する。パスに `?` `#` `%` `<` `>` `:` と制御文字は使えず、1つのパスは UTF-8 で 512 バイトまで
 - 一番上の `grush.json` はビルドと一緒に上がり、ランキングとトロフィーの定義として反映される（書式は SDK ガイドのランキングとトロフィー）。反映できなかったトロフィーは、key と理由を表示する
 - Unity と Godot のビルドを GameRush のプレイヤーで起動させるには、Unity の Editor 拡張か Studio から上げる。CLI は `index.html` をそのまま使う
-- 公開の設定と審査の申請は Studio で行う
-- `grush upload`・`grush card post`・`grush agents`・`grush whoami`・`grush update` は、grush と使っている SDK が最新のリリースより古ければ、標準エラー出力に 1 行のお知らせを出す（コマンドは止めない）。SDK の版は、`upload` ではビルドの JavaScript に残る SDK の注記から、`agents` ではプロジェクトから読む。Unity と Godot の書き出しには SDK の版が残らないので、ビルドでは見ない。調べた最新の版はトークンと同じフォルダの `version-check.json` に 24 時間控え、調べられないときは何も出さない。環境変数 `GRUSH_NO_UPDATE_CHECK=1` で止められる
+- 公開範囲（公開・限定公開・非公開）の変更と、非公開のゲームの公開の申請は Studio で行う
+- `grush upload`・`grush publish`・`grush card post`・`grush agents`・`grush whoami`・`grush update` は、grush と使っている SDK が最新のリリースより古ければ、標準エラー出力に 1 行のお知らせを出す（コマンドは止めない）。SDK の版は、`upload` ではビルドの JavaScript に残る SDK の注記から、`agents` ではプロジェクトから読む。Unity と Godot の書き出しには SDK の版が残らないので、ビルドでは見ない。調べた最新の版はトークンと同じフォルダの `version-check.json` に 24 時間控え、調べられないときは何も出さない。環境変数 `GRUSH_NO_UPDATE_CHECK=1` で止められる
+
+### 上げてから公開する
+
+`grush upload` は、上げたビルドをそのままゲームの最新のビルドにする（公開中のゲームでは審査に出る）。`--no-publish` を付けると上げるだけになり、Studio で試遊してから `grush publish` で公開できる。接続先の GameRush が `--no-publish` に対応していなければ、ファイルを送る前に止まる。
+
+```bash
+grush upload ./dist --game <ゲーム ID> --no-publish
+grush publish <ゲーム ID> <ビルド ID>
+```
+
+- 公開中のゲームでは、審査を通っていないビルドは審査に出て、承認されると切り替わる。`--wait-after-approval` を付けると、承認の後にもう一度 `grush publish` を実行するまで切り替わらない。前に審査を通ったビルドは、すぐに切り替わる（`--wait-after-approval` を付けても同じ）
+- 限定公開のゲームではすぐ切り替わる。非公開のゲームでは、試遊で開くビルドが切り替わる
+- 非公開のゲームでも、公開を申請していれば審査に出て、承認されるとゲームが公開になる。このときは `--wait-after-approval` を付けても待たない
+- 一番新しいビルドがもう公開されているか、審査に出ているか、差し戻されているときは、ビルド ID を省くと何も変えずに知らせる。選べるのは、新しいほうから 50 件と、使っているビルドだけ
+- トークンの権限 `builds:write` と `games:read` が要る（`grush.json` を含むビルドでは `leaderboards:write` も）
+- 公開していないビルドも、新しいビルドが増えて日数が過ぎると消える
 
 ### イベントカードを投稿する
 

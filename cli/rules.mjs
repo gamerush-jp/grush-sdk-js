@@ -10,6 +10,8 @@
 export const MAX_BUILD_BYTES = 100 * 1024 * 1024;
 /** ビルドのファイル数の上限。 */
 export const MAX_BUILD_FILE_COUNT = 2000;
+/** 1つのパスの UTF-8 のバイト数の上限。 */
+export const MAX_BUILD_PATH_BYTES = 512;
 /** HTML 1ファイルの上限（バイト）。サーバは中身を読める大きさまでしか受けない。 */
 export const MAX_HTML_SCAN_BYTES = 5 * 1024 * 1024;
 /** ロード設定のファイル名。index.html の代わりの入口になる。 */
@@ -85,6 +87,10 @@ export const BUILD_EXTENSIONS = new Set([
 
 export const COMPRESSED_EXTENSIONS = new Set(["br", "gz"]);
 
+// パスに使えない文字。URL のパスを切るか別の文字に化ける ? # %、制御文字（C0・DEL・C1）、U+2028・U+2029、対になっていない
+// サロゲートと、< > : 。
+const BUILD_PATH_FORBIDDEN = /[\p{Cc}\p{Zl}\p{Zp}\p{Cs}?#%<>:]/u;
+const UNPRINTABLE_PATH_CHARACTERS = /[\p{Cc}\p{Zl}\p{Zp}\p{Cs}]/gu;
 const COMPRESSED_SUFFIX = /\.(gz|br)$/i;
 const SOURCE_MAP_SUFFIXES = [".js.map", ".css.map"];
 const ROOT_ABSOLUTE_REFERENCE = /[\s"'](?:src|href)\s*=\s*["']?\/(?!\/)[^\s"'>]/i;
@@ -151,6 +157,17 @@ export function extensionForPath(path) {
 }
 
 /**
+ * エラーに出すパス。端末に出ない文字を \u000a のような表記に置き換える。
+ * @param {string} path
+ */
+export function printableBuildPath(path) {
+  return path.replace(
+    UNPRINTABLE_PATH_CHARACTERS,
+    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+}
+
+/**
  * @param {string} path
  * @returns {RuleError | null}
  */
@@ -162,6 +179,18 @@ export function validateBuildPath(path) {
   }
   if (normalized.split("/").some((part) => part === "" || part === "." || part === "..")) {
     return { code: "build.unsafeSegment", params: { path: normalized } };
+  }
+  if (BUILD_PATH_FORBIDDEN.test(normalized)) {
+    return {
+      code: "build.invalidPathCharacter",
+      params: { path: printableBuildPath(normalized) },
+    };
+  }
+  if (Buffer.byteLength(normalized, "utf8") > MAX_BUILD_PATH_BYTES) {
+    return {
+      code: "build.pathTooLong",
+      params: { path: normalized, maxBytes: MAX_BUILD_PATH_BYTES },
+    };
   }
   const extension = extensionForPath(normalized);
   if (!extension || !BUILD_EXTENSIONS.has(extension)) {
@@ -191,7 +220,11 @@ export function validateBuildFiles(files) {
   for (const file of files) {
     const normalized = normalizeUploadPath(file.path);
     if (seen.has(normalized)) {
-      return { ok: false, code: "build.duplicatePath", params: { path: normalized } };
+      return {
+        ok: false,
+        code: "build.duplicatePath",
+        params: { path: printableBuildPath(normalized) },
+      };
     }
     seen.add(normalized);
 

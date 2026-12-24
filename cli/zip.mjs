@@ -1,4 +1,5 @@
 import { inflateRawSync } from "node:zlib";
+import { printableBuildPath } from "./rules.mjs";
 
 // 最小限の zip の読み取り。中央ディレクトリを読み、無圧縮（stored）と deflate だけを展開する。
 // ビルドの zip は合計 100MB の上限があるので、ファイル全体をメモリに載せて読む。
@@ -34,21 +35,20 @@ function findEndOfCentralDirectory(buffer) {
 }
 
 /**
- * CP437 の名前は ASCII の範囲だけを受ける。ビルドのファイル名はほぼ ASCII で、範囲外を推測で読むと
- * Studio と違う名前で上がりうる。
+ * UTF-8 の印の無い名前も、UTF-8 として読めれば UTF-8 で読む。macOS の Finder は印を付けずに UTF-8 で書く。
+ * 読めない名前（Shift_JIS など）は推測で読まずに断る。推測が外れると、ゲームが参照する名前と違う名前で上がる。
  * @param {Buffer} raw
  * @param {boolean} utf8
  */
 function decodeName(raw, utf8) {
   if (utf8) return raw.toString("utf8");
-  for (const byte of raw) {
-    if (byte >= 0x80) {
-      throw new ZipError(
-        "zip の中に、文字コードの分からないファイル名があります。ファイル名を英数字にするか、UTF-8 で zip にしてください。",
-      );
-    }
+  try {
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(raw);
+  } catch {
+    throw new ZipError(
+      "zip の中に、文字コードの分からないファイル名があります。ファイル名を英数字にするか、zip にせずフォルダのまま指定してください。",
+    );
   }
-  return raw.toString("latin1");
 }
 
 /**
@@ -104,15 +104,15 @@ export function readZipEntries(buffer, options = {}) {
       throw new ZipError("ZIP64 形式の zip は読めません。通常の zip で作り直してください。");
     }
     if ((flags & FLAG_ENCRYPTED) !== 0) {
-      throw new ZipError(`パスワード付きの zip は読めません: ${name}`);
+      throw new ZipError(`パスワード付きの zip は読めません: ${printableBuildPath(name)}`);
     }
     if (method !== METHOD_STORED && method !== METHOD_DEFLATE) {
       throw new ZipError(
-        `zip の圧縮方式（${method}）に対応していません: ${name}。通常の zip（Deflate）で作り直してください。`,
+        `zip の圧縮方式（${method}）に対応していません: ${printableBuildPath(name)}。通常の zip（Deflate）で作り直してください。`,
       );
     }
     if (size > maxEntryBytes) {
-      throw new ZipError(`zip の中のファイルが大きすぎます: ${name}`);
+      throw new ZipError(`zip の中のファイルが大きすぎます: ${printableBuildPath(name)}`);
     }
 
     entries.push({
@@ -131,14 +131,14 @@ export function readZipEntries(buffer, options = {}) {
 function readEntry(buffer, entry) {
   const { localOffset } = entry;
   if (localOffset + 30 > buffer.length || buffer.readUInt32LE(localOffset) !== LOCAL_SIGNATURE) {
-    throw new ZipError(`zip の中のファイルを読めません: ${entry.name}`);
+    throw new ZipError(`zip の中のファイルを読めません: ${printableBuildPath(entry.name)}`);
   }
   const nameLength = buffer.readUInt16LE(localOffset + 26);
   const extraLength = buffer.readUInt16LE(localOffset + 28);
   const start = localOffset + 30 + nameLength + extraLength;
   const end = start + entry.compressedSize;
   if (end > buffer.length)
-    throw new ZipError(`zip の中のファイルが途中で切れています: ${entry.name}`);
+    throw new ZipError(`zip の中のファイルが途中で切れています: ${printableBuildPath(entry.name)}`);
   const compressed = buffer.subarray(start, end);
   let data;
   if (entry.method === METHOD_STORED) {
@@ -148,11 +148,11 @@ function readEntry(buffer, entry) {
       // 中央ディレクトリの大きさより大きく展開しない。偽った大きさで展開を膨らませる zip を止める。
       data = inflateRawSync(compressed, { maxOutputLength: Math.max(entry.size, 1) });
     } catch {
-      throw new ZipError(`zip の中のファイルを展開できません: ${entry.name}`);
+      throw new ZipError(`zip の中のファイルを展開できません: ${printableBuildPath(entry.name)}`);
     }
   }
   if (data.length !== entry.size || crc32(data) !== entry.crc) {
-    throw new ZipError(`zip の中のファイルが壊れています: ${entry.name}`);
+    throw new ZipError(`zip の中のファイルが壊れています: ${printableBuildPath(entry.name)}`);
   }
   return data;
 }

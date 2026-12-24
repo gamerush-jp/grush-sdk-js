@@ -20,6 +20,7 @@ import { run } from "../cli/main.mjs";
 import {
   MAX_BUILD_BYTES,
   MAX_BUILD_FILE_COUNT,
+  MAX_BUILD_PATH_BYTES,
   stripSingleRootFolder,
   validateBuildFiles,
 } from "../cli/rules.mjs";
@@ -37,7 +38,7 @@ after(() => {
 });
 
 /**
- * @param {{ name: string, data?: Buffer, method?: number, flags?: number }[]} entries
+ * @param {{ name: string | Buffer, data?: Buffer, method?: number, flags?: number }[]} entries 名前をバイトで渡すと UTF-8 の印を付けない
  * @param {{ zip64Locator?: boolean, entryCount?: number }} [options]
  */
 function makeZip(entries, options = {}) {
@@ -48,8 +49,9 @@ function makeZip(entries, options = {}) {
     const data = entry.data ?? Buffer.alloc(0);
     const method = entry.method ?? 8;
     const body = method === 8 ? deflateRawSync(data) : data;
-    const name = Buffer.from(entry.name, "utf8");
-    const flags = (entry.flags ?? 0) | 0x0800;
+    const raw = typeof entry.name !== "string";
+    const name = typeof entry.name === "string" ? Buffer.from(entry.name, "utf8") : entry.name;
+    const flags = (entry.flags ?? 0) | (raw ? 0 : 0x0800);
     const crc = crc32(data);
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50, 0);
@@ -250,6 +252,20 @@ describe("zip", () => {
     assert.equal(entries[1].size, 1500);
   });
 
+  test("UTF-8 の印の無い名前は、UTF-8 として読めれば読み、読めなければ断る", () => {
+    const finder = makeZip([
+      { name: Buffer.from("素材/画像.png", "utf8"), data: Buffer.from("x") },
+    ]);
+    assert.deepEqual(
+      readZipEntries(finder).map((entry) => entry.path),
+      ["素材/画像.png"],
+    );
+    // 「画像.png」の Shift_JIS のバイト。
+    const shiftJis = Buffer.from([0x89, 0xe6, 0x91, 0x9c, 0x2e, 0x70, 0x6e, 0x67]);
+    const zip = makeZip([{ name: shiftJis, data: Buffer.from("x") }]);
+    assert.throws(() => readZipEntries(zip), /文字コードの分からない/);
+  });
+
   test("パスワード付きのエントリは断る", () => {
     const zip = makeZip([{ name: "index.html", data: Buffer.from("x"), flags: 0x0001 }]);
     assert.throws(() => readZipEntries(zip), /パスワード付き/);
@@ -350,6 +366,20 @@ describe("上げる前の検査", () => {
       const result = validateBuildFiles(/** @type {any} */ (files));
       assert.equal(result.ok ? "ok" : result.code, code, JSON.stringify(files));
     }
+  });
+
+  test("使えない文字と長すぎるパスは、上げる前に理由とファイルを添えて断る", () => {
+    const check = (/** @type {string} */ name) => () =>
+      precheckBuild([
+        { path: "index.html", size: 4, read: () => Buffer.from("<p>x") },
+        { path: name, size: 1, read: () => Buffer.from("x") },
+      ]);
+    assert.throws(check("img/a#1.png"), /使えない文字.*img\/a#1\.png/);
+    // 端末に出ない文字は見える表記にする。
+    assert.throws(check("img/a\nb.png"), /使えない文字.*img\/a\\u000ab\.png/);
+    assert.throws(check(`${"a".repeat(MAX_BUILD_PATH_BYTES - 2)}.js`), /長すぎます.*512 バイト/);
+    check(`${"a".repeat(MAX_BUILD_PATH_BYTES - 3)}.js`)();
+    check("img/画像 (1)&'!.png")();
   });
 
   test("ファイル数の上限", () => {
@@ -506,6 +536,14 @@ async function startFakeGameRush() {
     cardBodies: /** @type {any[]} */ ([]),
     notifyCooldown: false,
     cardServerError: false,
+    // 確定の応答の公開の状態。undefined なら載せない（公開の状態を返さないサーバ）。
+    completeState: /** @type {string | undefined} */ (undefined),
+    builds: /** @type {any[]} */ ([]),
+    publishBodies: /** @type {any[]} */ ([]),
+    // 作成の本文の publish を読むサーバか。
+    knowsPublish: true,
+    // 公開の応答。前から順に返し、"drop" は応答を返さずに、"truncate" は 200 の本文の途中で切る。
+    publishResponses: /** @type {("drop" | "truncate" | [number, any])[]} */ ([]),
   };
   const server = http.createServer(async (request, response) => {
     const chunks = [];
@@ -558,7 +596,11 @@ async function startFakeGameRush() {
       state.manifest = body.files;
       const origin = `http://127.0.0.1:${/** @type {any} */ (server.address()).port}`;
       return json(200, {
-        build: { id: state.buildId, status: "uploading" },
+        build: {
+          id: state.buildId,
+          status: "uploading",
+          ...(state.knowsPublish ? { awaits_publish: body.publish === false } : {}),
+        },
         uploadUrls: body.files.map((file) => ({
           path: file.path,
           key: `games/${state.gameId}/builds/${state.buildId}/${file.path}`,
@@ -575,6 +617,20 @@ async function startFakeGameRush() {
       if (body.notify && state.notifyCooldown)
         return json(409, { code: "eventCard.notifyCooldown" });
       return json(200, { card: { id: "card-1", kind: body.kind, title: body.title } });
+    }
+    if (request.method === "GET" && url.pathname === `/api/games/${state.gameId}/builds`) {
+      return json(200, { builds: state.builds });
+    }
+    if (request.method === "POST" && /^\/api\/builds\/[^/]+\/publish$/.test(url.pathname)) {
+      state.publishBodies.push(JSON.parse(raw.toString()));
+      const next = state.publishResponses.shift() ?? [200, { publishState: "published" }];
+      if (next === "drop") return request.socket.destroy();
+      if (next === "truncate") {
+        response.writeHead(200, { "content-type": "application/json", "content-length": "100" });
+        response.write("{");
+        return setTimeout(() => request.socket.destroy(), 10);
+      }
+      return json(next[0], next[1]);
     }
     if (request.method === "PUT" && url.pathname.startsWith("/r2/")) {
       const filePath = decodeURIComponent(url.pathname.slice(4));
@@ -594,7 +650,8 @@ async function startFakeGameRush() {
       );
       if (missing.length > 0) return json(409, { error: "missing", details: { missing } });
       return json(200, {
-        build: { id: state.buildId, status: "ready" },
+        build: { id: state.buildId, status: "ready", version: 7 },
+        ...(state.completeState === undefined ? {} : { publishState: state.completeState }),
         entryUrl: `https://${state.gameId}.example.test/${state.buildId}/index.html?v=1&t=x`,
         leaderboards: {
           failed: [{ key: "score", code: "build.leaderboardManifestSemanticsLocked" }],
@@ -803,6 +860,240 @@ describe("通しの流れ（偽の GameRush）", () => {
     } finally {
       fake.server.close();
     }
+  });
+});
+
+describe("上げてから公開する（偽の GameRush）", () => {
+  const LIVE = "77777777-7777-4777-8777-777777777777";
+
+  /**
+   * @param {(fake: Awaited<ReturnType<typeof startFakeGameRush>>, cli: ReturnType<typeof cliDeps>) => Promise<void>} body
+   */
+  async function withFake(body) {
+    const fake = await startFakeGameRush();
+    try {
+      await body(fake, cliDeps({ GRUSH_TOKEN: fake.state.secret, GRUSH_ORIGIN: fake.origin }));
+    } finally {
+      fake.server.close();
+    }
+  }
+
+  function buildDir() {
+    const dir = tempDir();
+    writeTree(dir, { "index.html": "<p>hi</p>" });
+    return dir;
+  }
+
+  test("--no-publish は publish: false を送り、公開の仕方を伝える", () =>
+    withFake(async (fake, { deps, out, err }) => {
+      fake.state.completeState = "unpublished";
+      const args = ["upload", buildDir(), "--game", fake.state.gameId, "--no-publish"];
+      assert.equal(await run(args, deps), 0, err.join("\n"));
+      assert.equal(fake.state.createBodies[0].publish, false);
+      const text = out.join("\n");
+      assert.match(text, /版: +v7/);
+      assert.match(text, /まだ公開していません/);
+      assert.ok(text.includes(`grush publish ${fake.state.gameId} ${fake.state.buildId}`));
+      assert.doesNotMatch(text, /公開の設定・申請は/);
+    }));
+
+  test("--no-publish に対応していないサーバでは、ファイルを送る前に止める", () =>
+    withFake(async (fake, { deps, err }) => {
+      fake.state.knowsPublish = false;
+      const args = ["upload", buildDir(), "--game", fake.state.gameId, "--no-publish"];
+      assert.equal(await run(args, deps), 1);
+      assert.match(err.join("\n"), /--no-publish に対応していないため、何も公開せずに止めました/);
+      assert.ok(!fake.state.requests.some((line) => /^PUT |\/complete$/.test(line)));
+    }));
+
+  test("--no-publish を付けない upload は、publish を送らず、前と同じ行を出す", () =>
+    withFake(async (fake, { deps, out, err }) => {
+      fake.state.completeState = "in_review";
+      assert.equal(
+        await run(["upload", buildDir(), "--game", fake.state.gameId], deps),
+        0,
+        err.join("\n"),
+      );
+      assert.ok(!("publish" in fake.state.createBodies[0]));
+      assert.deepEqual(out.slice(out.indexOf("アップロードが終わりました。")), [
+        "アップロードが終わりました。",
+        `ゲーム ID: ${fake.state.gameId}`,
+        `ビルド ID: ${fake.state.buildId}`,
+        `Studio:    ${fake.origin}/studio/games/${fake.state.gameId}`,
+        "試遊と公開の設定・申請は、上の Studio のゲームのページで行ってください。",
+      ]);
+    }));
+
+  test("公開の状態ごとに、起きたことを伝える", () =>
+    withFake(async (fake, { deps, out, err }) => {
+      const { gameId, buildId } = fake.state;
+      fake.state.builds = [{ id: buildId, version: 7, isLatest: false, isServed: false }];
+      const again = `grush publish ${gameId} ${buildId}`;
+      /** @type {[any, string[], RegExp][]} */
+      const cases = [
+        [{ publishState: "published" }, [], /ビルドを公開しました/],
+        [{}, [], /ビルドを公開しました/],
+        [{ publishState: "in_review" }, [], /審査.*待っています[\s\S]*承認されると切り替わります/],
+        [
+          { publishState: "in_review" },
+          ["--wait-after-approval"],
+          new RegExp(`承認されても切り替わりません。承認の後に ${again} をもう一度`),
+        ],
+        [
+          { publishState: "awaiting_publish" },
+          ["--wait-after-approval"],
+          new RegExp(`承認済みですが、まだ公開していません。\n${again} をもう一度`),
+        ],
+        [{ publishState: "unpublished" }, [], /まだ公開していません/],
+      ];
+      for (const [response, flags, pattern] of cases) {
+        out.length = 0;
+        fake.state.publishBodies.length = 0;
+        fake.state.publishResponses = [[200, response]];
+        assert.equal(await run(["publish", gameId, buildId, ...flags], deps), 0, err.join("\n"));
+        assert.match(out.join("\n"), pattern);
+        assert.match(out.join("\n"), new RegExp(`v7（${buildId}）`));
+        assert.deepEqual(fake.state.publishBodies, [
+          flags.length > 0 ? { switchAfterApproval: false } : {},
+        ]);
+      }
+    }));
+
+  test("ビルド ID を省くと一番新しいビルドを公開し、もう公開か審査に出ていれば何も送らない", () =>
+    withFake(async (fake, { deps, out, err }) => {
+      const { gameId, buildId } = fake.state;
+      const live = { id: LIVE, version: 6, isLatest: true, isServed: true, reviewApproved: true };
+      const newest = { id: buildId, version: 7, isLatest: false, isServed: false };
+      fake.state.builds = [newest, live];
+      assert.equal(await run(["publish", gameId], deps), 0, err.join("\n"));
+      assert.ok(fake.state.requests.includes(`POST /api/builds/${buildId}/publish`));
+
+      /** @type {[any, RegExp][]} */
+      const settled = [
+        [{ ...newest, isLatest: true, isServed: true }, /もうゲームの使っているビルド/],
+        [{ ...newest, isLatest: true }, /もう審査に出ているか、差し戻されています/],
+      ];
+      for (const [build, pattern] of settled) {
+        fake.state.builds = [build, { ...live, isLatest: false }];
+        fake.state.publishBodies.length = 0;
+        out.length = 0;
+        assert.equal(await run(["publish", gameId], deps), 0, err.join("\n"));
+        assert.match(out.join("\n"), pattern);
+        assert.equal(fake.state.publishBodies.length, 0);
+      }
+
+      // 審査に出し直す案内は、承認の後に自分で切り替える指定を落とさない。
+      fake.state.builds = [{ ...newest, isLatest: true }];
+      out.length = 0;
+      assert.equal(await run(["publish", gameId, "--wait-after-approval"], deps), 0);
+      assert.match(out.join("\n"), new RegExp(`${buildId} --wait-after-approval を実行`));
+
+      // 一番新しいビルドを使っていても、先に公開を求めた古いビルドが残っていれば知らせる。
+      fake.state.builds = [
+        { ...newest, isServed: true, reviewApproved: true },
+        { ...live, isServed: false, reviewApproved: false },
+      ];
+      out.length = 0;
+      fake.state.publishBodies.length = 0;
+      assert.equal(await run(["publish", gameId], deps), 0, err.join("\n"));
+      assert.match(out.join("\n"), new RegExp(`先に公開を求めたビルド v6（${LIVE}）`));
+      assert.equal(fake.state.publishBodies.length, 0);
+
+      // 承認の後に公開を待っているビルドは、もう一度の公開で切り替わる。
+      fake.state.builds = [{ ...newest, isLatest: true, reviewApproved: true }];
+      assert.equal(await run(["publish", gameId], deps), 0, err.join("\n"));
+      assert.equal(fake.state.publishBodies.length, 1);
+
+      fake.state.builds = [];
+      assert.equal(await run(["publish", gameId], deps), 1);
+      assert.match(err.join("\n"), /公開できるビルドがありません/);
+    }));
+
+  test("ゲームのビルドの一覧に無いビルドは、送らずに断る", () =>
+    withFake(async (fake, { deps, err }) => {
+      fake.state.builds = [{ id: fake.state.buildId, version: 7 }];
+      assert.equal(await run(["publish", fake.state.gameId, LIVE], deps), 1);
+      assert.match(err.join("\n"), /このゲームの公開できるビルドの一覧に/);
+      assert.equal(fake.state.publishBodies.length, 0);
+    }));
+
+  test("途中で状態が変わった 409 と一時的な失敗は送り直し、ほかの失敗は理由を伝える", () =>
+    withFake(async (fake, { deps, err }) => {
+      const { gameId, buildId } = fake.state;
+      fake.state.builds = [{ id: buildId, version: 7 }];
+      const conflict = { error: "Game state changed during upload. Please retry." };
+      fake.state.publishResponses = [[409, conflict], [503, {}], "drop"];
+      assert.equal(await run(["publish", gameId, buildId], deps), 1);
+      assert.equal(fake.state.publishBodies.length, 3);
+      assert.match(err.join("\n"), /公開されたかどうか分かりません.*Studio/);
+
+      err.length = 0;
+      fake.state.publishResponses = [
+        [422, { code: "build.blockedHtml", params: { path: "a.html" } }],
+      ];
+      assert.equal(await run(["publish", gameId, buildId], deps), 1);
+      assert.match(err.join("\n"), /公開できませんでした: この HTML は公開できません.*a\.html/);
+    }));
+
+  test("--wait-after-approval では、届いたか分からない公開を送り直さない", () =>
+    withFake(async (fake, { deps, err }) => {
+      const { gameId, buildId } = fake.state;
+      fake.state.builds = [{ id: buildId, version: 7 }];
+      const conflict = { error: "Game state changed during upload. Please retry." };
+      fake.state.publishResponses = [[409, conflict], "drop"];
+      assert.equal(await run(["publish", gameId, buildId, "--wait-after-approval"], deps), 1);
+      assert.equal(fake.state.publishBodies.length, 2);
+      assert.match(err.join("\n"), /公開されたかどうか分かりません/);
+
+      // 届いたか分からない失敗の後に別の失敗が来ても、公開できなかったとは言わない。
+      err.length = 0;
+      fake.state.publishResponses = ["drop", [401, { error: "Sign-in required." }]];
+      assert.equal(await run(["publish", gameId, buildId], deps), 1);
+      assert.match(err.join("\n"), /公開されたかどうか分かりません/);
+
+      // 成功の応答が途中で切れたときも、公開できなかったとは言わない。
+      err.length = 0;
+      fake.state.publishBodies.length = 0;
+      fake.state.publishResponses = ["truncate"];
+      assert.equal(await run(["publish", gameId, buildId, "--wait-after-approval"], deps), 1);
+      assert.equal(fake.state.publishBodies.length, 1);
+      assert.match(err.join("\n"), /公開されたかどうか分かりません/);
+    }));
+
+  test("送る前に、引数の誤りと保存したトークンの権限の不足を断る", {
+    skip: process.platform === "win32",
+  }, async () => {
+    const { deps, err } = cliDeps({});
+    deps.fetch = () => {
+      throw new Error("送らない");
+    };
+    const gameId = "11111111-2222-4333-8444-555555555555";
+    /** @type {[string[], RegExp][]} */
+    const cases = [
+      [["publish"], /grush publish <ゲーム ID>/],
+      [["publish", gameId, LIVE, "x"], /grush publish <ゲーム ID>/],
+      [["publish", "my-game"], /ゲーム ID の形ではありません/],
+      [["publish", gameId, "v7"], /ビルド ID の形ではありません/],
+      [["publish", gameId, "--wait-after-approval=false"], /値は付けられません/],
+      [["upload", ".", "--game", gameId, "--no-publish=false"], /値は付けられません/],
+    ];
+    for (const [args, pattern] of cases) {
+      err.length = 0;
+      assert.equal(await run(args, deps), 1, String(args));
+      assert.match(err.join("\n"), pattern);
+    }
+    saveCredentials(deps.host, {
+      origin: "https://gamerush.jp",
+      token: `grush_pat_${"a".repeat(43)}`,
+      preview: "aaaaaa",
+      clientName: "GameRush CLI",
+      expiresAt: "2099-01-01T00:00:00.000Z",
+      scopes: ["games:read"],
+      gameIds: null,
+    });
+    err.length = 0;
+    assert.equal(await run(["publish", gameId], deps), 1);
+    assert.match(err.join("\n"), /builds:write.*grush login/);
   });
 });
 

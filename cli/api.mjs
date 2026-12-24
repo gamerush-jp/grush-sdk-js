@@ -36,6 +36,9 @@ const CODE_MESSAGES = {
   "build.emptyPath": "空のパスが含まれています。",
   "build.invalidSeparator": "不正な区切り文字を含むパスです。",
   "build.unsafeSegment": "不正なパス（../ など）が含まれています。",
+  "build.invalidPathCharacter":
+    "パスに使えない文字（? # % < > : か制御文字）が含まれています: {path}",
+  "build.pathTooLong": "パスが長すぎます（フォルダ名を含めて {maxBytes} バイトまで）: {path}",
   "build.unsupportedExtension": "対応していない拡張子です: {path}",
   "build.noFiles": "ビルドにファイルが含まれていません。",
   "build.tooManyFiles": "ファイル数が多すぎます（上限 {limit} 個）。",

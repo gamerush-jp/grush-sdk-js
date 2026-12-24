@@ -10,6 +10,7 @@ import {
   isIgnoredZipEntry,
   isSourceMapPath,
   normalizeUploadPath,
+  printableBuildPath,
   referencesRootAbsolutePath,
   stripSingleRootFolder,
   validateBuildFiles,
@@ -34,7 +35,7 @@ export const PUT_POLICY = {
 const OBJECT_ALREADY_WRITTEN = 412;
 const SIGNATURE_REJECTED = 403;
 // ビルドの確定には時間がかかることがあるので、ほかの API より長く待つ。
-const COMPLETE_TIMEOUT_MS = 180_000;
+export const COMPLETE_TIMEOUT_MS = 180_000;
 const UPLOAD_CONCURRENCY = 4;
 // 作成と確定を同じ要求で送り直す回数。作成は冪等キー（operationId）を付けるので、送り直しても2つ目は作られない。
 const REQUEST_ATTEMPTS = 3;
@@ -81,7 +82,7 @@ function walk(root, prefix, files) {
     } else {
       // 黙って飛ばすと、リンク先を当てにしたビルドがファイルの欠けたまま上がる。
       throw new CliError(
-        `通常のファイルでもフォルダでもないもの（シンボリックリンクなど）は上げられません: ${relative}`,
+        `通常のファイルでもフォルダでもないもの（シンボリックリンクなど）は上げられません: ${printableBuildPath(relative)}`,
       );
     }
   }
@@ -178,14 +179,14 @@ export function formatBytes(bytes) {
 }
 
 /**
- * 一時的な失敗（通信の失敗・503・同じ冪等キーの要求の処理中）だけを、同じ本文で送り直す。
+ * 一時的な失敗（通信の失敗・成功の応答の読み取りの失敗・503・同じ冪等キーの要求の処理中）だけを、同じ本文で送り直す。
  * @template T
  * @param {() => Promise<T>} run
  * @param {(ms: number) => Promise<void>} sleep
  * @param {(error: ApiError) => boolean} [retryable]
  * @returns {Promise<T>}
  */
-async function withRetry(run, sleep, retryable = isTransient) {
+export async function withRetry(run, sleep, retryable = isTransient) {
   for (let attempt = 1; ; attempt += 1) {
     try {
       return await run();
@@ -197,9 +198,31 @@ async function withRetry(run, sleep, retryable = isTransient) {
   }
 }
 
+/**
+ * 要求が届いたか、届いて何が起きたかが分からない失敗。応答が無いか、成功の応答の本文を最後まで読めなかったか、
+ * サーバの失敗（5xx）。
+ * @param {ApiError} error
+ */
+export function isOutcomeUnknown(error) {
+  return error.status === null || error.status < 400 || error.status >= 500;
+}
+
 /** @param {ApiError} error */
-function isTransient(error) {
-  return error.status === null || error.status === 503 || error.code === "operation.inProgress";
+export function isTransient(error) {
+  return (
+    error.status === null ||
+    error.status < 400 ||
+    error.status === 503 ||
+    error.code === "operation.inProgress"
+  );
+}
+
+/**
+ * ゲームの状態が途中で変わって、何も変えずに終わった 409。同じ要求を送り直せる。
+ * @param {ApiError} error
+ */
+export function isStateConflict(error) {
+  return error.status === 409 && error.serverError === RETRYABLE_CONFLICT;
 }
 
 /**
@@ -213,8 +236,21 @@ function requiresNewBuild(error) {
   return false;
 }
 
-/** @param {unknown} response */
-function leaderboardWarnings(response) {
+/**
+ * 応答の公開の状態。返さないサーバでは null。
+ * @param {unknown} response
+ * @returns {string | null}
+ */
+export function publishStateOf(response) {
+  const state = /** @type {any} */ (response)?.publishState;
+  return typeof state === "string" ? state : null;
+}
+
+/**
+ * @param {unknown} response
+ * @param {string} [done] ビルドに起きたこと
+ */
+export function leaderboardWarnings(response, done = "確定しました") {
   const failed = /** @type {any} */ (response)?.leaderboards?.failed;
   if (!Array.isArray(failed) || failed.length === 0) return [];
   const reasons = /** @type {Record<string, string>} */ ({
@@ -225,7 +261,7 @@ function leaderboardWarnings(response) {
       "書き込みに失敗しました。もう一度アップロードしてください",
   });
   return [
-    "ビルドは確定しましたが、grush.json のランキングの定義のうち次のものは書けませんでした。",
+    `ビルドは${done}が、grush.json のランキングの定義のうち次のものは書けませんでした。`,
     ...failed.map((item) => {
       const code = typeof item?.code === "string" ? item.code : "";
       return `・${typeof item?.key === "string" ? item.key : "?"}: ${reasons[code] ?? code}`;
@@ -234,8 +270,11 @@ function leaderboardWarnings(response) {
   ];
 }
 
-/** @param {unknown} response */
-function achievementWarnings(response) {
+/**
+ * @param {unknown} response
+ * @param {string} [done] ビルドに起きたこと
+ */
+export function achievementWarnings(response, done = "確定しました") {
   const failed = /** @type {any} */ (response)?.achievements?.failed;
   if (!Array.isArray(failed) || failed.length === 0) return [];
   const reasons = /** @type {Record<string, string>} */ ({
@@ -244,7 +283,7 @@ function achievementWarnings(response) {
       "書き込みに失敗しました。もう一度アップロードしてください",
   });
   return [
-    "ビルドは確定しましたが、grush.json のトロフィーの定義のうち次のものは書けませんでした。",
+    `ビルドは${done}が、grush.json のトロフィーの定義のうち次のものは書けませんでした。`,
     ...failed.map((item) => {
       const code = typeof item?.code === "string" ? item.code : "";
       return `・${typeof item?.key === "string" ? item.key : "?"}: ${reasons[code] ?? code}`;
@@ -331,16 +370,19 @@ async function eachWithConcurrency(items, concurrency, run) {
  *   token: string,
  *   files: SourceFile[],
  *   target: { kind: "existing", gameId: string } | { kind: "new", title: string },
+ *   publish?: boolean,
  *   log: (line: string) => void,
  *   sleep?: (ms: number) => Promise<void>,
  * }} UploadInput
+ *   publish が false なら、上げるだけで公開しない。
  */
 
 /**
  * ビルドを上げる。手順は Unity の Editor 拡張と同じで、ビルドの作成 → 全ファイルの PUT → 確定。
  * ランキングの定義（grush.json）はビルドに含めて上げ、確定のときに GameRush が反映する。
  * @param {UploadInput} input
- * @returns {Promise<{ gameId: string, buildId: string, studioUrl: string }>}
+ * @returns {Promise<{ gameId: string, buildId: string, studioUrl: string, version: number | null, publishState: string | null }>}
+ *   publishState は publishStateOf の値
  */
 export async function uploadBuild(input) {
   const { fetch, origin, token, files, log } = input;
@@ -386,6 +428,7 @@ export async function uploadBuild(input) {
       () =>
         requestJson(client, "POST", `/api/games/${encodeURIComponent(gameId)}/builds`, {
           files: files.map((file) => ({ path: file.path, size: file.size })),
+          ...(input.publish === false ? { publish: false } : {}),
           operationId,
         }),
       sleep,
@@ -409,6 +452,12 @@ export async function uploadBuild(input) {
     ) {
       throw new CliError(
         "アップロード先の応答を読めませんでした。Studio でビルドの状態を確認してください。",
+      );
+    }
+    // publish を知らないサーバは、確定するとそのまま公開する。確定の後では取り消せないので、ファイルを送る前に止める。
+    if (input.publish === false && created.build.awaits_publish !== true) {
+      throw new CliError(
+        "接続先の GameRush が --no-publish に対応していないため、何も公開せずに止めました。--no-publish を外すと、上げたビルドがそのまま公開されます。",
       );
     }
     log(`ビルドを作成しました: ${buildId}`);
@@ -448,8 +497,7 @@ export async function uploadBuild(input) {
             },
           ),
         sleep,
-        (error) =>
-          isTransient(error) || (error.status === 409 && error.serverError === RETRYABLE_CONFLICT),
+        (error) => isTransient(error) || isStateConflict(error),
       );
     } catch (error) {
       if (error instanceof ApiError && requiresNewBuild(error)) {
@@ -468,7 +516,13 @@ export async function uploadBuild(input) {
     for (const line of achievementWarnings(completed)) log(line);
 
     // complete の entryUrl は play-token を持たず、private や審査待ちのゲームでは開けないので、Studio のページを返す。
-    return { gameId, buildId, studioUrl: `${origin}/studio/games/${gameId}` };
+    return {
+      gameId,
+      buildId,
+      studioUrl: `${origin}/studio/games/${gameId}`,
+      version: typeof completed.build?.version === "number" ? completed.build.version : null,
+      publishState: publishStateOf(completed),
+    };
   } catch (error) {
     if (createdGame && error instanceof Error) {
       // ゲームは作成済みなので、同じ題で作り直さずに既存のゲームへビルドを足してもらう。

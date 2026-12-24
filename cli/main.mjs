@@ -13,7 +13,8 @@ import {
 } from "./credentials.mjs";
 import { LOGIN_SCOPES, login } from "./login.mjs";
 import { openBrowser as defaultOpenBrowser } from "./open-browser.mjs";
-import { BUILD_MANIFEST_PATH } from "./rules.mjs";
+import { PUBLISH_SCOPES, buildLabel, publishBuild, publishStateLines } from "./publish.mjs";
+import { BUILD_MANIFEST_PATH, printableBuildPath } from "./rules.mjs";
 import { updateCheckDisabled } from "./releases.mjs";
 import { updateProject } from "./update.mjs";
 import { collectBuild, formatBytes, isGameId, precheckBuild, uploadBuild } from "./upload.mjs";
@@ -58,10 +59,15 @@ const HELP = `GameRush CLI（grush）
                                     --cards でイベントカードの投稿（grush card post）の権限も求める
   grush logout                      保存したトークンを消す
   grush whoami                      使うトークンの接続先・権限・期限を表示する（status も同じ）
-  grush upload <フォルダ|zip> --game <ゲーム ID> [--origin URL]
-                                    既存のゲームへビルドを上げる
-  grush upload <フォルダ|zip> --new <タイトル> [--yes] [--origin URL]
+  grush upload <フォルダ|zip> --game <ゲーム ID> [--no-publish] [--origin URL]
+                                    既存のゲームへビルドを上げる。
+                                    --no-publish で、上げるだけにして公開しない
+  grush upload <フォルダ|zip> --new <タイトル> [--yes] [--no-publish] [--origin URL]
                                     ゲームを private で作ってからビルドを上げる
+  grush publish <ゲーム ID> [ビルド ID] [--wait-after-approval] [--origin URL]
+                                    上げてあるビルドを公開する（ビルド ID を省くと一番新しいビルド）。
+                                    公開中のゲームでは審査に出る。--wait-after-approval で、
+                                    承認された後にもう一度公開するまで切り替えない
   grush card post --game <ゲーム ID> --title <タイトル> (--body <本文> | --body-file <ファイル>)
                   [--kind update|event|news] [--starts-at 日時] [--ends-at 日時] [--notify]
                   [--origin URL]
@@ -263,6 +269,7 @@ async function commandUpload(args, deps, checkUpdates) {
     new: "value",
     origin: "value",
     yes: "flag",
+    "no-publish": "flag",
   });
   if (positionals.length !== 1) {
     throw new CliError(
@@ -286,7 +293,9 @@ async function commandUpload(args, deps, checkUpdates) {
   const { files, skipped } = collectBuild(positionals[0]);
   checkUpdates({ kind: "build", files });
   if (skipped.length > 0) {
-    deps.out(`プレイに要らないファイルを除きます（Studio と同じ）: ${skipped.join(", ")}`);
+    deps.out(
+      `プレイに要らないファイルを除きます（Studio と同じ）: ${skipped.map(printableBuildPath).join(", ")}`,
+    );
   }
   const { totalBytes } = precheckBuild(files);
   deps.out(`検査を通過しました: ${files.length} ファイル / ${formatBytes(totalBytes)}`);
@@ -319,12 +328,14 @@ async function commandUpload(args, deps, checkUpdates) {
     }
   }
 
+  const publish = options["no-publish"] !== true;
   const result = await uploadBuild({
     fetch: deps.fetch,
     origin: auth.origin,
     token: auth.token,
     files,
     target: hasNew ? { kind: "new", title } : { kind: "existing", gameId: String(options.game) },
+    publish,
     log: deps.out,
     sleep: deps.sleep,
   });
@@ -332,8 +343,88 @@ async function commandUpload(args, deps, checkUpdates) {
   deps.out("アップロードが終わりました。");
   deps.out(`ゲーム ID: ${result.gameId}`);
   deps.out(`ビルド ID: ${result.buildId}`);
+  if (!publish && result.version !== null) deps.out(`版:        v${result.version}`);
   deps.out(`Studio:    ${result.studioUrl}`);
-  deps.out("試遊と公開の設定・申請は、上の Studio のゲームのページで行ってください。");
+  if (publish) {
+    deps.out("試遊と公開の設定・申請は、上の Studio のゲームのページで行ってください。");
+  } else {
+    for (const line of publishStateLines(result.publishState ?? "unpublished", result))
+      deps.out(line);
+  }
+  return 0;
+}
+
+/** @param {string[]} args @param {CliDeps} deps @param {CheckUpdates} checkUpdates */
+async function commandPublish(args, deps, checkUpdates) {
+  const { options, positionals } = parseArgs(args, {
+    "wait-after-approval": "flag",
+    origin: "value",
+  });
+  if (positionals.length < 1 || positionals.length > 2) {
+    throw new CliError(
+      "grush publish <ゲーム ID> [ビルド ID] の形で指定してください（grush help を参照）。",
+    );
+  }
+  const [gameId, buildId = null] = positionals;
+  if (!isGameId(gameId)) {
+    throw new CliError(
+      `ゲーム ID の形ではありません: ${gameId}（Studio のゲームの URL の末尾の ID です）`,
+    );
+  }
+  if (buildId !== null && !isGameId(buildId)) {
+    throw new CliError(
+      `ビルド ID の形ではありません: ${buildId}（grush upload の最後に表示される ID です）`,
+    );
+  }
+  checkUpdates({ kind: "none" });
+
+  const auth = resolveAuth(deps, options.origin);
+  const missing = PUBLISH_SCOPES.filter((scope) => auth.scopes && !auth.scopes.includes(scope));
+  if (missing.length > 0) {
+    throw new CliError(
+      `保存したトークンに権限（${missing.join(", ")}）がありません。grush login でログインし直してください。`,
+    );
+  }
+
+  const waitAfterApproval = options["wait-after-approval"] === true;
+  const result = await publishBuild({
+    fetch: deps.fetch,
+    origin: auth.origin,
+    token: auth.token,
+    gameId,
+    buildId,
+    waitAfterApproval,
+    log: deps.out,
+    sleep: deps.sleep,
+  });
+  const label = buildLabel(result.build);
+  if (result.kind === "published") {
+    const target = { gameId, buildId: result.build.id, waitAfterApproval };
+    for (const line of publishStateLines(result.publishState, target)) deps.out(line);
+  } else if (result.kind === "current") {
+    deps.out(
+      `一番新しいビルド ${label} は、もうゲームの使っているビルドです。何も変えていません。公開範囲と審査の状態は Studio で確かめられます。`,
+    );
+    if (result.pending) {
+      deps.out(
+        `先に公開を求めたビルド ${buildLabel(result.pending)} が残っています。審査中なら、承認されるとそちらへ切り替わります。`,
+      );
+    }
+  } else {
+    deps.out(
+      `一番新しいビルド ${label} は、もう審査に出ているか、差し戻されています。何も変えていません。`,
+    );
+    const flag = waitAfterApproval ? " --wait-after-approval" : "";
+    deps.out(
+      `審査に出し直すときは、ビルド ID を付けて grush publish ${gameId} ${result.build.id}${flag} を実行してください。`,
+    );
+    if (!waitAfterApproval) {
+      deps.out(
+        "承認の後に自分で切り替えるなら --wait-after-approval も付けます。付けないと、前に付けた指定も外れます。",
+      );
+    }
+  }
+  deps.out(`Studio:    ${auth.origin}/studio/games/${gameId}`);
   return 0;
 }
 
@@ -533,6 +624,8 @@ export async function run(argv, deps) {
         return await commandWhoami(rest, deps, checkUpdates);
       case "upload":
         return await commandUpload(rest, deps, checkUpdates);
+      case "publish":
+        return await commandPublish(rest, deps, checkUpdates);
       case "card":
         return await commandCard(rest, deps, checkUpdates);
       case "agents":
