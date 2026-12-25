@@ -1,4 +1,4 @@
-/*! GameRush SDK for JavaScript v0.42.0
+/*! GameRush SDK for JavaScript v0.42.1
  * Docs: https://gamerush.jp/sdk
  * Source: https://github.com/gamerush-jp/grush-sdk-js
  * Issues: https://github.com/gamerush-jp/grush-sdk-js/issues
@@ -2349,7 +2349,8 @@
   }
   function experimentVariantOf(raw) {
     if (!raw || typeof raw !== "object" || typeof raw.key !== "string") return null;
-    if (typeof raw.variant !== "string" || !raw.variant || typeof raw.active !== "boolean") return null;
+    if (typeof raw.variant !== "string" || !raw.variant || typeof raw.active !== "boolean")
+      return null;
     return { key: raw.key, variant: raw.variant, active: raw.active };
   }
   function serverTimeOf(raw) {
@@ -3662,7 +3663,7 @@
   }
 
   // src/sdk.js
-  var VERSION = "0.42.0";
+  var VERSION = "0.42.1";
   var REQUIRED_PROTOCOL_VERSION = 1;
   var PLAYER_STATE_PROTOCOL_VERSION = 2;
   var SHARE_PROTOCOL_VERSION = 3;

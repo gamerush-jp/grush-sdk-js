@@ -116,7 +116,12 @@ test("the mock leaves out an A/B test GameRush would not let the author create",
     { variants: HALVES.slice(0, 1) },
     { variants: [HALVES[0], HALVES[0]] },
     { variants: [HALVES[0], { key: "short", percent: 40 }] },
-    { variants: [{ key: "control", percent: 100 }, { key: "short", percent: 0 }] },
+    {
+      variants: [
+        { key: "control", percent: 100 },
+        { key: "short", percent: 0 },
+      ],
+    },
     { variants: [HALVES[0], { key: "Short", percent: 50 }] },
     { variants: [1, 2, 3, 4, 5].map((n) => ({ key: `v${n}`, percent: 20 })) },
     { variants: HALVES, variant: "long" },
