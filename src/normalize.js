@@ -323,6 +323,13 @@ export function rewardStatusOf(raw) {
   return period ? { key: raw.key, claimable: raw.claimable, ...period } : null;
 }
 
+// The game picks its content by `variant`, so an answer without one is unreadable rather than filled in.
+export function experimentVariantOf(raw) {
+  if (!raw || typeof raw !== "object" || typeof raw.key !== "string") return null;
+  if (typeof raw.variant !== "string" || !raw.variant || typeof raw.active !== "boolean") return null;
+  return { key: raw.key, variant: raw.variant, active: raw.active };
+}
+
 export function serverTimeOf(raw) {
   if (!raw || typeof raw !== "object") return null;
   const value = raw.serverTimeMs;

@@ -25,6 +25,7 @@ import {
   playerStateOf,
   notificationScheduleOf,
   peerProfileResultOf,
+  experimentVariantOf,
   rewardClaimOf,
   rewardStatusOf,
   screenAngleOf,
@@ -45,7 +46,7 @@ import {
 import { CODES, failure, ok, unsupported } from "./result.js";
 import { createRoom } from "./room.js";
 
-export const VERSION = "0.41.0";
+export const VERSION = "0.42.0";
 const REQUIRED_PROTOCOL_VERSION = 1;
 const PLAYER_STATE_PROTOCOL_VERSION = 2;
 const SHARE_PROTOCOL_VERSION = 3;
@@ -92,6 +93,8 @@ const LOBBY_PROTOCOL_VERSION = 22;
 const SCREEN_PROTOCOL_VERSION = 23;
 // rewards.claim and getStatus. Older runtimes cannot reach the login bonuses the author defined.
 const REWARDS_PROTOCOL_VERSION = 24;
+// experiments.getVariant. Older runtimes cannot reach the A/B tests the author created.
+const EXPERIMENTS_PROTOCOL_VERSION = 25;
 // The sku rule GameRush applies when the author registers a product. A sku that cannot exist is rejected
 // here instead of reaching GameRush.
 const SHOP_SKU_PATTERN = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
@@ -532,6 +535,17 @@ export function createGRush(options = {}) {
       mapped("rewards.getStatus", { key }, required(rewardStatusOf), REWARDS_PROTOCOL_VERSION),
   };
 
+  // GameRush draws the variant and keeps it. The content of each variant is up to the game.
+  const experiments = {
+    getVariant: (key) =>
+      mapped(
+        "experiments.getVariant",
+        { key },
+        required(experimentVariantOf),
+        EXPERIMENTS_PROTOCOL_VERSION,
+      ),
+  };
+
   // A GameRush older than protocol 5 does not know `fallback`. The option is dropped there instead of
   // failing the call, so signed-in players keep saving to the cloud as before.
   function withFallback(params, extra) {
@@ -768,6 +782,7 @@ export function createGRush(options = {}) {
     notifications,
     achievements,
     rewards,
+    experiments,
     leaderboards,
     playerState,
     inbox,

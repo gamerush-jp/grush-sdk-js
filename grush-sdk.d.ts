@@ -19,6 +19,8 @@ export type GRushCode =
   | "achievementNotFound"
   // rewards.claim・getStatus の key のログインボーナスを、GameRush の Studio で定めていない。
   | "rewardNotFound"
+  // experiments.getVariant の key の A/B テストを、GameRush の Studio で作っていない。
+  | "experimentNotFound"
   | "internal";
 
 export type GRushResult<T> =
@@ -772,6 +774,28 @@ export type GRushMockReward = {
   resetHour?: number;
 };
 
+/** `experiments.getVariant` の結果。 */
+export type GRushExperimentVariant = {
+  /** A/B テストの名前。 */
+  key: string;
+  /** このプレイヤーに出す変種の名前。ゲームはこれで内容を選ぶ。 */
+  variant: string;
+  /**
+   * 結果に数える割り当てか。下書き・終わったテスト・対象でないプレイヤー・自分に固定した変種では `false`。内容は
+   * これによらず `variant` で決める。
+   */
+  active: boolean;
+};
+
+/** モックに置く A/B テスト（`mock.config.experiments`）。 */
+export type GRushMockExperiment = {
+  key: string;
+  /** 2〜4 個。最初が基準。`percent` は 1 以上の整数で、合計は 100。 */
+  variants: { key: string; percent: number }[];
+  /** いつも返す変種。Studio の「自分に出す変種」に当たり、`active` は `false`。省くと割合で決まる。 */
+  variant?: string | null;
+};
+
 /** モックに置くトロフィー（`mock.config.achievements`）。`key` のほかは省ける。 */
 export type GRushMockAchievement = {
   key: string;
@@ -998,6 +1022,12 @@ export type GRushMockConfig = {
    * 同じ `key` の `period` か `resetHour` を変えると、作り直したものとして扱い、前の記録を使わない。既定は空。
    */
   rewards: GRushMockReward[];
+  /**
+   * Studio で始めた A/B テストに見立てる並び。`experiments.getVariant` は、ここにある `key` だけを受ける。GameRush で作れない
+   * もの（`key`・`variants`・`variant` の形が合わないもの、前のものと同じ `key` のもの、20 件を超えた分）は外す。割り当てた
+   * 変種はページを読み直しても変わらず、`reset()` で引き直す。既定は空。
+   */
+  experiments: GRushMockExperiment[];
 };
 
 export interface GRushMockPeer {
@@ -1229,6 +1259,22 @@ export interface GRushSdk {
      * カードを眺めている間も読める。失敗の `code` は `claim` と同じで、呼べる回数は `claim` と別に数える。
      */
     getStatus(key: string): Promise<GRushResult<GRushRewardStatus>>;
+  };
+  experiments: {
+    /**
+     * GameRush の Studio で作った A/B テスト（`key` はその名前。英小文字・数字・`_`・`-` の 32 文字まで）で、この
+     * プレイヤーに出す変種を読む。割り当ては GameRush が決めて覚え、同じプレイヤーには同じ変種を返す。変種ごとの
+     * プレイ時間などは GameRush が数えて Studio に出すので、ゲームは内容を出し分けるだけでよい。
+     *
+     * 起動の時に 1 回呼び、結果を持っておく。フィードでカードを眺めている間も、ゲストにも返る。失敗したときは、
+     * 最初の変種（基準）と同じ内容で始める。
+     *
+     * Studio で作っていない `key` は `experimentNotFound`、形の合わない `key` は `invalidParams`、GameRush が割り当てを
+     * 返せないときは `unavailable`、2 秒に 1 回より多く呼ぶと（続けて 5 回までは通る）`rateLimited`、`protocolVersion` 25
+     * 未満の GameRush と GameRush の外では `unsupported`。`protocolVersion` が 25 以上でも、GameRush のアプリ側が古いと
+     * `unsupported` が返るので、対応しているかは結果で見分ける。
+     */
+    getVariant(key: string): Promise<GRushResult<GRushExperimentVariant>>;
   };
   leaderboards: {
     list(): Promise<GRushResult<GRushLeaderboardDefinition[]>>;

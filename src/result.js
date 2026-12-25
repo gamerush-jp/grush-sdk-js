@@ -11,6 +11,7 @@ export const CODES = Object.freeze({
   notificationNotFound: "notificationNotFound",
   achievementNotFound: "achievementNotFound",
   rewardNotFound: "rewardNotFound",
+  experimentNotFound: "experimentNotFound",
   internal: "internal",
 });
 

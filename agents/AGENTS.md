@@ -52,6 +52,7 @@ GameRush（https://gamerush.jp）は、ブラウザで動くゲームを縦の�
 | [notifications.md](docs/notifications.md) | Studio で定めた通知（決まった文面と送る時機）を、ゲームの中から予約・取り消すとき |
 | [achievements.md](docs/achievements.md) | Studio で定めたトロフィーを、ゲームの中から獲得させる・トロフィーの一覧を出すとき |
 | [rewards.md](docs/rewards.md) | ログインボーナスを配るとき。Studio で定めたログインボーナスを、毎日・毎週・毎月・一度だけ受け取らせる |
+| [experiments.md](docs/experiments.md) | オンボーディングや難しさなどの内容を作り分けて、プレイ時間などをプレイヤーの群で比べるとき |
 | [shop.md](docs/shop.md) | ゲーム内アイテムを売る・購入を受け取るとき |
 | [motion.md](docs/motion.md) | 加速度センサーやジャイロで、端末を傾けて遊ぶ操作を作るとき |
 | [screen.md](docs/screen.md) | 横長のゲームを作るとき。スマートフォンでゲームの画面を横向き・縦向きに切り替えるとき |

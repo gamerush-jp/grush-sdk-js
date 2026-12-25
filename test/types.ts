@@ -3,6 +3,8 @@ import GRush, {
   type GRushAchievement,
   type GRushJoinOptions,
   type GRushMessage,
+  type GRushExperimentVariant,
+  type GRushMockExperiment,
   type GRushMockReward,
   type GRushMotionPermission,
   type GRushMotionReading,
@@ -183,6 +185,23 @@ async function useSdk(): Promise<void> {
   await GRush.rewards.claim();
   // @ts-expect-error a login bonus is claimed daily, weekly, monthly or once.
   GRush.mock.config.rewards = [{ key: "yearly", period: "yearly" }];
+
+  const mockExperiment: GRushMockExperiment = {
+    key: "onboarding",
+    variants: [
+      { key: "control", percent: 50 },
+      { key: "short", percent: 50 },
+    ],
+    variant: "short",
+  };
+  GRush.mock.config.experiments = [mockExperiment];
+  const tested = await GRush.experiments.getVariant("onboarding");
+  const assigned: GRushExperimentVariant | null = tested.value;
+  const variant: string = tested.ok ? tested.value.variant : "control";
+  if (!tested.ok && tested.code === "experimentNotFound") void tested.message;
+  void [assigned, variant];
+  // @ts-expect-error the key is required.
+  await GRush.experiments.getVariant();
 
   const loaded = await GRush.cloudSave.load("default", { fallback: "local" });
   if (loaded.ok && loaded.value) {

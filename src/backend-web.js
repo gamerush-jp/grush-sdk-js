@@ -49,6 +49,7 @@ const INVOKERS = {
       ? apis.Rewards?.claim?.(p.key, { operationId: p.operationId })
       : apis.Rewards?.claim?.(p.key),
   "rewards.getStatus": (apis, p) => apis.Rewards?.getStatus?.(p.key),
+  "experiments.getVariant": (apis, p) => apis.Experiments?.getVariant?.(p.key),
   "leaderboard.list": (apis) => apis.Leaderboards?.list(),
   "leaderboard.submit": (apis, p) =>
     apis.Leaderboards?.submit(p.key, p.value, p.metadata, p.operationId),
@@ -117,6 +118,7 @@ function currentApis() {
     Notifications: runtimeApi("Notifications"),
     Achievements: runtimeApi("Achievements"),
     Rewards: runtimeApi("Rewards"),
+    Experiments: runtimeApi("Experiments"),
     Leaderboards: runtimeApi("Leaderboards"),
     PlayerState: runtimeApi("PlayerState"),
     Net: runtimeApi("Net"),

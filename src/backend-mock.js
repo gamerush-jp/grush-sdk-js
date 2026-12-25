@@ -4,6 +4,7 @@ import { createMockAchievements } from "./mock-achievements.js";
 import { createMockLeaderboards } from "./mock-leaderboards.js";
 import { achievementLocaleOf, MANIFEST_PATH, parseManifest } from "./mock-manifest.js";
 import { createMockNet, lobbyQueriesOf } from "./mock-net.js";
+import { createMockExperiments } from "./mock-experiments.js";
 import { createMockRewards } from "./mock-rewards.js";
 import { createMockShop } from "./mock-shop.js";
 import { MOCK_RIVALS, createMockSocial } from "./mock-social.js";
@@ -17,7 +18,7 @@ export const MOCK_ANALYTICS_MAX_EVENTS = 200;
 // lotteries in the shop need 15, the sign-in prompt and the server time need 16, notifications need 17, the profile
 // of a player from the room needs 18, achievements need 19, a lottery's multi-draw needs 20, motion needs 21,
 // the lobby counts need 22, turning the screen needs 23, login bonuses need 24).
-const MOCK_PROTOCOL_VERSION = 24;
+const MOCK_PROTOCOL_VERSION = 25;
 const MOTION_PERMISSION_STATES = new Set(["granted", "prompt", "denied", "unavailable"]);
 // The most friends one invite sheet lets the player pick, as in GameRush.
 const INVITE_MAX_RECIPIENTS = 30;
@@ -142,6 +143,7 @@ export function defaultMockConfig() {
     notifications: [],
     achievements: [],
     rewards: [],
+    experiments: [],
   };
 }
 
@@ -361,6 +363,11 @@ export function createMockBackend(config) {
     locale: () => achievementLocaleOf(mockLocale(config).locale),
   });
   const rewards = createMockRewards({ config });
+  const experiments = createMockExperiments({
+    config,
+    readAssigned: () => readStored().experiments,
+    writeAssigned: (assigned) => writeStored({ experiments: assigned }),
+  });
   const leaderboards = createMockLeaderboards(() => {
     const { index: _index, ...identity } = localPeerWire(-1);
     return { ...identity, isGuest: !config.signedIn };
@@ -720,6 +727,7 @@ export function createMockBackend(config) {
     "achievements.list": achievements.handlers.list,
     "rewards.claim": rewards.handlers.claim,
     "rewards.getStatus": rewards.handlers.getStatus,
+    "experiments.getVariant": experiments.handlers.getVariant,
     "leaderboard.list": () => ok(leaderboards.list()),
     "leaderboard.submit": (p) =>
       fromBoard(leaderboards.submit(p.key, p.value, p.metadata, p.operationId), (o) => o.result),
@@ -876,6 +884,7 @@ export function createMockBackend(config) {
       notificationStates.clear();
       achievements.reset();
       rewards.reset();
+      experiments.reset();
       analyticsEvents = [];
       analyticsWarned.clear();
       myState = null;

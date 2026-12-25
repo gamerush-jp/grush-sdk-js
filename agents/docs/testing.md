@@ -37,6 +37,7 @@ WebGL / Web 書き出し以外では、SDK は自動的にモックへ落ちま�
 | Studio で定めたトロフィーに見立てる並び（[トロフィー](achievements.md#achievements)） | `GRushMock.Achievements` | `GRushMock.achievements` | `GRush.mock.config.achievements` |
 | Studio で定めたログインボーナスに見立てる並び（[ログインボーナス](rewards.md#rewards)） | — | — | `GRush.mock.config.rewards` |
 | ログインボーナスの自分の受け取りを消す | — | — | `GRush.mock.resetReward(key)` |
+| Studio で始めた A/B テストに見立てる並び（[A/B テスト](experiments.md#experiments)） | — | — | `GRush.mock.config.experiments` |
 | 表示言語（空なら端末の言語）。変更の通知を出すのは Unity だけで、値が変わらなければ出しません | `GRushMock.SetLocale(tag)` | `GRushMock.locale` | `GRush.mock.config.locale` |
 | 起動パラメータ（既定は空。GameRush の制限では確かめずにそのまま返す） | `GRushMock.LaunchParams["item"] = "sword"` | `GRushMock.launch_params = {"item": "sword"}` | `GRush.mock.config.launchParams = { item: "sword" }` |
 
@@ -52,6 +53,7 @@ WebGL / Web 書き出し以外では、SDK は自動的にモックへ落ちま�
 - 受信箱と交換所: payload・offer・want・give の形と大きさ、自分宛ての禁止、`operationId` での冪等、受付中の出品の 10 件の上限、受諾の結果、pending と ack を実サーバと同じ規則で扱います。モックの相手は届いたメッセージを同じ kind と payload で送り返し、はじめは相手からのメッセージ1通と相手の受付中の出品2件があります。通報を承諾すると相手をブロックし、その相手のメッセージと出品は見えなくなります。送信と出品の頻度の上限は再現しません。
 - トロフィー: モックに置いたトロフィーだけを一覧で返し、獲得は GameRush と同じ順（名前の形・ゲスト・置いていない名前）で断ります。初めての獲得だけを新しい獲得として返し、獲得済みのトロフィーには初めて獲得した時刻を返します。ゲストの一覧はどれも獲得していない状態で、獲得していない隠しトロフィーのタイトルと説明は返しません。置いたトロフィーのタイトルを省くと名前が、アイコンを省くと `trophy` が入ります。トーストは出さず、プレイのセッションの確かめと、プレイしていない間の獲得の断りは再現しません。
 - ログインボーナス（JavaScript 版）: `GRush.mock.config.rewards` に `{ key, period, resetHour }` で置いたものだけを、GameRush と同じ順（名前の形・`operationId`・ゲスト・置いていない名前）で断って受けます。`period` は `daily`・`weekly`・`monthly`・`once`、`resetHour` は切り替わる時刻の時で、省くと 0 です。同じ期間の 2 回目を受け取り済みにすること、同じ `operationId` の呼び直し、回数と連続の数え方は GameRush と同じです。期間は端末の時計と端末の地域で数えるので、端末の時計を進めると次の期間を試せます。GameRush では、端末の時計を進めても変わりません。記録はページを読み直すか `GRush.mock.reset()` で消え、`GRush.mock.resetReward(key)` で 1 つだけ消せます。プレイしていない間の受け取りの断りは再現しません。
+- A/B テスト（JavaScript 版）: `GRush.mock.config.experiments` に `{ key, variants, variant }` で置いたものだけを受けます。`variants` は 2〜4 個の `{ key, percent }` で、合計は 100 です。割り当てた変種はページを読み直しても変わらず、`GRush.mock.reset()` で引き直します。`variant` を書くと、いつもその変種を返し、`active` は偽です。下書き・終了・対象の限定は再現しません。
 - クラウドセーブの `fallback: "local"`（JavaScript 版）: `signedIn` が `false` のときはモックの中の端末の保存先に読み書きし、`storage: "local"`・`revision: 0` を返します。`signedIn` を `true` に戻すと、`load` はクラウドに無ければ端末のセーブを返し、`save` と `remove` はクラウドで成功すると端末のセーブを消します。端末の保存先はページを読み直すと空になり、`GRush.mock.reset()` でも空になります。
 
 session 束縛・有効プレイ 10 秒・投稿上限はエディタでは意味を持たないので省いてあります。つまりエディタで通った投稿が実環境で 400 / 403 / 429 になることはあるので、投稿の失敗経路はゲーム側で必ず扱ってください。

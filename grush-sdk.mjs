@@ -1,4 +1,4 @@
-/*! GameRush SDK for JavaScript v0.41.0
+/*! GameRush SDK for JavaScript v0.42.0
  * Docs: https://gamerush.jp/sdk
  * Source: https://github.com/gamerush-jp/grush-sdk-js
  * Issues: https://github.com/gamerush-jp/grush-sdk-js/issues
@@ -521,6 +521,7 @@ var CODES = Object.freeze({
   notificationNotFound: "notificationNotFound",
   achievementNotFound: "achievementNotFound",
   rewardNotFound: "rewardNotFound",
+  experimentNotFound: "experimentNotFound",
   internal: "internal"
 });
 var PASS_THROUGH_CODES = new Set(Object.values(CODES));
@@ -1174,19 +1175,85 @@ function withDecoders(message) {
   };
 }
 
-// src/mock-rewards.js
+// src/mock-experiments.js
 var KEY_PATTERN2 = /^[a-z0-9][a-z0-9_-]{0,31}$/;
-var PERIODS2 = /* @__PURE__ */ new Set(["daily", "weekly", "monthly", "once"]);
-var MAX_PER_GAME = 10;
-var OPERATION_ID_MAX_LENGTH2 = 100;
-var LONE_SURROGATE_OR_NUL = /[\p{Cs}\0]/u;
+var MAX_PER_GAME = 20;
+var MIN_VARIANTS = 2;
+var MAX_VARIANTS = 4;
+var keyValid = (value) => typeof value === "string" && KEY_PATTERN2.test(value);
+function variantsOf(raw) {
+  if (!Array.isArray(raw) || raw.length < MIN_VARIANTS || raw.length > MAX_VARIANTS) return null;
+  const variants = /* @__PURE__ */ new Map();
+  let total = 0;
+  for (const entry of raw) {
+    if (!entry || !keyValid(entry.key) || variants.has(entry.key)) return null;
+    if (!Number.isInteger(entry.percent) || entry.percent < 1) return null;
+    variants.set(entry.key, entry.percent);
+    total += entry.percent;
+  }
+  return total === 100 ? variants : null;
+}
 function definitionOf(config, key) {
-  const list = Array.isArray(config.rewards) ? config.rewards : [];
+  const list = Array.isArray(config.experiments) ? config.experiments : [];
   const definitions = /* @__PURE__ */ new Map();
   for (const entry of list) {
     if (!entry || typeof entry !== "object" || definitions.size >= MAX_PER_GAME) continue;
+    if (!keyValid(entry.key) || definitions.has(entry.key)) continue;
+    const variants = variantsOf(entry.variants);
+    const fixed = entry.variant ?? null;
+    if (!variants || fixed !== null && !variants.has(fixed)) continue;
+    definitions.set(entry.key, { variants, fixed });
+  }
+  return definitions.get(key) ?? null;
+}
+function draw(variants) {
+  let rest = Math.random() * 100;
+  for (const [key, percent] of variants) {
+    rest -= percent;
+    if (rest < 0) return key;
+  }
+  return variants.keys().next().value;
+}
+function createMockExperiments({ config, readAssigned, writeAssigned }) {
+  function assigned() {
+    const stored = readAssigned();
+    return stored && typeof stored === "object" ? stored : {};
+  }
+  async function getVariant({ key }) {
+    if (!keyValid(key)) {
+      return failure(
+        CODES.invalidParams,
+        "key must be an A/B test key created in the GameRush Studio."
+      );
+    }
+    const definition = definitionOf(config, key);
+    if (!definition) {
+      return failure(CODES.experimentNotFound, `No A/B test is created for key "${key}".`);
+    }
+    if (definition.fixed !== null) return ok({ key, variant: definition.fixed, active: false });
+    const current = assigned();
+    const kept = Object.hasOwn(current, key) ? current[key] : null;
+    if (definition.variants.has(kept)) return ok({ key, variant: kept, active: true });
+    const variant = draw(definition.variants);
+    writeAssigned({ ...current, [key]: variant });
+    return ok({ key, variant, active: true });
+  }
+  return { handlers: { getVariant }, reset: () => writeAssigned({}) };
+}
+
+// src/mock-rewards.js
+var KEY_PATTERN3 = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+var PERIODS2 = /* @__PURE__ */ new Set(["daily", "weekly", "monthly", "once"]);
+var MAX_PER_GAME2 = 10;
+var OPERATION_ID_MAX_LENGTH2 = 100;
+var LONE_SURROGATE_OR_NUL = /[\p{Cs}\0]/u;
+function definitionOf2(config, key) {
+  const list = Array.isArray(config.rewards) ? config.rewards : [];
+  const definitions = /* @__PURE__ */ new Map();
+  for (const entry of list) {
+    if (!entry || typeof entry !== "object" || definitions.size >= MAX_PER_GAME2) continue;
     const resetHour = entry.resetHour ?? 0;
-    if (typeof entry.key !== "string" || !KEY_PATTERN2.test(entry.key)) continue;
+    if (typeof entry.key !== "string" || !KEY_PATTERN3.test(entry.key)) continue;
     if (!PERIODS2.has(entry.period) || definitions.has(entry.key)) continue;
     if (!Number.isInteger(resetHour) || resetHour < 0 || resetHour > 23) continue;
     definitions.set(entry.key, { period: entry.period, resetHour });
@@ -1264,7 +1331,7 @@ function operationIdUsable(value) {
 function createMockRewards({ config, now = () => Date.now() }) {
   const claims = /* @__PURE__ */ new Map();
   function subjectOf(key, operationId) {
-    if (typeof key !== "string" || !KEY_PATTERN2.test(key)) {
+    if (typeof key !== "string" || !KEY_PATTERN3.test(key)) {
       return {
         error: failure(
           CODES.invalidParams,
@@ -1283,7 +1350,7 @@ function createMockRewards({ config, now = () => Date.now() }) {
     if (!config.signedIn) {
       return { error: failure(CODES.signInRequired, "Sign-in is required for login bonuses.") };
     }
-    const definition = definitionOf(config, key);
+    const definition = definitionOf2(config, key);
     if (!definition) {
       return {
         error: failure(CODES.rewardNotFound, `No reward is defined for key "${key}".`)
@@ -2279,6 +2346,11 @@ function rewardStatusOf(raw) {
   const period = rewardPeriodOf(raw);
   return period ? { key: raw.key, claimable: raw.claimable, ...period } : null;
 }
+function experimentVariantOf(raw) {
+  if (!raw || typeof raw !== "object" || typeof raw.key !== "string") return null;
+  if (typeof raw.variant !== "string" || !raw.variant || typeof raw.active !== "boolean") return null;
+  return { key: raw.key, variant: raw.variant, active: raw.active };
+}
 function serverTimeOf(raw) {
   if (!raw || typeof raw !== "object") return null;
   const value = raw.serverTimeMs;
@@ -2379,7 +2451,7 @@ function shopPurchaseMultiOf(raw) {
     return result;
   }
   const draws = raw.draws.map(shopDrawOf);
-  if (draws.every((draw) => draw !== null)) result.draws = draws;
+  if (draws.every((draw2) => draw2 !== null)) result.draws = draws;
   return result;
 }
 function shopGrantOf(raw) {
@@ -2446,7 +2518,7 @@ function orientationReadingOf(raw) {
 // src/backend-mock.js
 var MANIFEST_TIMEOUT_MS = 3e3;
 var MOCK_ANALYTICS_MAX_EVENTS = 200;
-var MOCK_PROTOCOL_VERSION = 24;
+var MOCK_PROTOCOL_VERSION = 25;
 var MOTION_PERMISSION_STATES = /* @__PURE__ */ new Set(["granted", "prompt", "denied", "unavailable"]);
 var INVITE_MAX_RECIPIENTS = 30;
 var INVITE_MODE_PATTERN = /^[A-Za-z0-9._:-]{1,32}$/;
@@ -2548,7 +2620,8 @@ function defaultMockConfig() {
     shopLotteryDraw: null,
     notifications: [],
     achievements: [],
-    rewards: []
+    rewards: [],
+    experiments: []
   };
 }
 var memoryStore = null;
@@ -2730,6 +2803,11 @@ function createMockBackend(config) {
     locale: () => achievementLocaleOf(mockLocale(config).locale)
   });
   const rewards = createMockRewards({ config });
+  const experiments = createMockExperiments({
+    config,
+    readAssigned: () => readStored().experiments,
+    writeAssigned: (assigned) => writeStored({ experiments: assigned })
+  });
   const leaderboards = createMockLeaderboards(() => {
     const { index: _index, ...identity } = localPeerWire(-1);
     return { ...identity, isGuest: !config.signedIn };
@@ -3028,6 +3106,7 @@ function createMockBackend(config) {
     "achievements.list": achievements.handlers.list,
     "rewards.claim": rewards.handlers.claim,
     "rewards.getStatus": rewards.handlers.getStatus,
+    "experiments.getVariant": experiments.handlers.getVariant,
     "leaderboard.list": () => ok(leaderboards.list()),
     "leaderboard.submit": (p) => fromBoard(leaderboards.submit(p.key, p.value, p.metadata, p.operationId), (o) => o.result),
     "leaderboard.top": (p) => fromBoard(leaderboards.page(p.key, p, false), (o) => o.page),
@@ -3170,6 +3249,7 @@ function createMockBackend(config) {
       notificationStates.clear();
       achievements.reset();
       rewards.reset();
+      experiments.reset();
       analyticsEvents = [];
       analyticsWarned.clear();
       myState = null;
@@ -3265,6 +3345,7 @@ var INVOKERS = {
   // `operationId` is in the params only when the game gave one (see sdk.js).
   "rewards.claim": (apis, p) => "operationId" in p ? apis.Rewards?.claim?.(p.key, { operationId: p.operationId }) : apis.Rewards?.claim?.(p.key),
   "rewards.getStatus": (apis, p) => apis.Rewards?.getStatus?.(p.key),
+  "experiments.getVariant": (apis, p) => apis.Experiments?.getVariant?.(p.key),
   "leaderboard.list": (apis) => apis.Leaderboards?.list(),
   "leaderboard.submit": (apis, p) => apis.Leaderboards?.submit(p.key, p.value, p.metadata, p.operationId),
   "leaderboard.top": (apis, p) => apis.Leaderboards?.top(p.key, p),
@@ -3324,6 +3405,7 @@ function currentApis() {
     Notifications: runtimeApi("Notifications"),
     Achievements: runtimeApi("Achievements"),
     Rewards: runtimeApi("Rewards"),
+    Experiments: runtimeApi("Experiments"),
     Leaderboards: runtimeApi("Leaderboards"),
     PlayerState: runtimeApi("PlayerState"),
     Net: runtimeApi("Net"),
@@ -3579,7 +3661,7 @@ function createRoom(source, info, onClosed) {
 }
 
 // src/sdk.js
-var VERSION = "0.41.0";
+var VERSION = "0.42.0";
 var REQUIRED_PROTOCOL_VERSION = 1;
 var PLAYER_STATE_PROTOCOL_VERSION = 2;
 var SHARE_PROTOCOL_VERSION = 3;
@@ -3606,6 +3688,7 @@ var MOTION_PROTOCOL_VERSION = 21;
 var LOBBY_PROTOCOL_VERSION = 22;
 var SCREEN_PROTOCOL_VERSION = 23;
 var REWARDS_PROTOCOL_VERSION = 24;
+var EXPERIMENTS_PROTOCOL_VERSION = 25;
 var SHOP_SKU_PATTERN = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
 var SHOP_ACK_MAX_IDS = 100;
 var UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -3963,6 +4046,14 @@ function createGRush(options = {}) {
     },
     getStatus: (key) => mapped("rewards.getStatus", { key }, required(rewardStatusOf), REWARDS_PROTOCOL_VERSION)
   };
+  const experiments = {
+    getVariant: (key) => mapped(
+      "experiments.getVariant",
+      { key },
+      required(experimentVariantOf),
+      EXPERIMENTS_PROTOCOL_VERSION
+    )
+  };
   function withFallback(params, extra) {
     if (extra?.fallback !== void 0 && backend().protocolVersion() >= CLOUD_SAVE_LOCAL_PROTOCOL_VERSION) {
       params.fallback = extra.fallback;
@@ -4165,6 +4256,7 @@ function createGRush(options = {}) {
     notifications,
     achievements,
     rewards,
+    experiments,
     leaderboards,
     playerState,
     inbox,

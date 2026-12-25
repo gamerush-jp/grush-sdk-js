@@ -17,7 +17,7 @@ git submodule add https://github.com/gamerush-jp/grush-sdk-js.git vendor/grush-s
 ```
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.41.0/grush-sdk.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.42.0/grush-sdk.js"></script>
 ```
 
 CDN から読むときは版を固定すること（`@main` だと、アップロード済みのビルドの挙動が後から変わる）。
@@ -56,7 +56,7 @@ CDN から読むときは版を固定すること（`@main` だと、アップ�
 型（`grush-sdk.d.ts`）が入っているので、別のパッケージは要らない。npm には出していないので、GitHub から版を固定して入れる。
 
 ```bash
-npm install github:gamerush-jp/grush-sdk-js#v0.41.0
+npm install github:gamerush-jp/grush-sdk-js#v0.42.0
 ```
 
 ```ts
@@ -94,6 +94,7 @@ if (self.ok) console.log(self.value.pseudoId);
 | `GRush.achievements.list()` | トロフィー `{ key, title, description, icon, hidden, unlocked, unlockedAtMs }` の配列（下記） |
 | `GRush.rewards.claim(key, { operationId })` | `{ key, status: "claimed" \| "alreadyClaimed", periodKey, nextClaimAtMs, count, streak, serverTimeMs }`（Studio で定めたログインボーナスの受け取り。下記） |
 | `GRush.rewards.getStatus(key)` | `{ key, claimable, periodKey, nextClaimAtMs, count, streak, serverTimeMs }`（受け取らずに状態を読む。下記） |
+| `GRush.experiments.getVariant(key)` | `{ key, variant, active }`（Studio で作った A/B テストで、このプレイヤーに割り当てた変種。下記） |
 | `GRush.leaderboards.list()` | ランキング定義の配列（定義は Studio かビルドの `grush.json` で作者が宣言する） |
 | `GRush.leaderboards.submit(key, value, { metadata, operationId })` | `{ accepted, updated, value, rank, verified }` |
 | `GRush.leaderboards.top(key, { limit, offset })` / `aroundMe(key, { range })` / `friends(key, { limit })` | `{ key, title, entries, total, verified, ... }` |
@@ -129,7 +130,7 @@ if (self.ok) console.log(self.value.pseudoId);
 | `GRush.net.openPeerProfile(pseudoId)` | `{ status: "closed" }`（部屋の相手のプロフィールを見せてフォローできるようにする。下記） |
 | `GRush.net.lobby([{ mode, maxPeers, topology }, ...])` | `[{ mode, maxPeers, topology, openRooms, waitingPeers }, ...]`（部屋に入る前に、待っている部屋と人の数を読む。下記） |
 
-失敗時の `code` は `unsupported` / `unavailable` / `timeout` / `rateLimited`（`retryAfterMs` 付き）/ `signInRequired` / `consentDeclined` / `invalidParams` / `conflict`（クラウドセーブの版ずれ）/ `previewRequired`（`onPreview` を購読せずに他プレイヤーの公開状態を読んだ）/ `notificationNotFound`（Studio で定めていない通知の `key`）/ `achievementNotFound`（定めていないか無効にしたトロフィーの `key`）/ `rewardNotFound`（Studio で定めていないログインボーナスの `key`）/ `internal`。
+失敗時の `code` は `unsupported` / `unavailable` / `timeout` / `rateLimited`（`retryAfterMs` 付き）/ `signInRequired` / `consentDeclined` / `invalidParams` / `conflict`（クラウドセーブの版ずれ）/ `previewRequired`（`onPreview` を購読せずに他プレイヤーの公開状態を読んだ）/ `notificationNotFound`（Studio で定めていない通知の `key`）/ `achievementNotFound`（定めていないか無効にしたトロフィーの `key`）/ `rewardNotFound`（Studio で定めていないログインボーナスの `key`）/ `experimentNotFound`（Studio で作っていない A/B テストの `key`）/ `internal`。
 
 集約が `sum` のランキングへ投稿を再送するときは、必ず同じ `operationId` を渡すこと。渡さないと二重に加算される。
 
@@ -271,6 +272,30 @@ async function claimAndGrant() {
 - どちらも、ゲストは `signInRequired`、Studio で定めていない `key` は `rewardNotFound`、形の合わない `key`（英小文字・数字・`_`・`-` の 32 文字まで）は `invalidParams`、それぞれ 2 秒に 1 回より多く呼ぶと（続けて 5 回までは通る）`rateLimited`。`operationId` は 1〜100 文字の文字列で、使えない値は無視せず `invalidParams` で断る
 - 古い GameRush（`protocolVersion` 24 未満）と GameRush の外では `unsupported`。`protocolVersion` が 24 以上でも、GameRush のアプリ側が古いと `unsupported` が返るので、対応しているかは結果で見分ける
 - モックは `GRush.mock.config.rewards`（既定は空）に置いたログインボーナスだけを受ける（下の「ローカルでの動作確認」）
+
+### A/B テスト
+
+オンボーディングの長さや難しさなどの内容をゲームの中に作り分けておき、どちらがよく遊ばれるかを比べる。GameRush の Studio で A/B テスト（名前の `key`・2〜4 個の変種・割合）を作ると、GameRush がプレイヤーごとに変種を割り当て、平均プレイ時間などを変種ごとに Studio に出す。
+
+始められる日は [SDK ガイドの A/B テスト](https://gamerush.jp/sdk#experiments) にある。それより前は `unavailable` が返る。Studio での下書きと、モックでの動作確認は先にできる。
+
+```js
+const tested = await GRush.experiments.getVariant("onboarding");
+// 読めなかったときは、基準の内容で始める
+const variant = tested.ok ? tested.value.variant : "control";
+if (variant === "short") startShortTutorial();
+else startTutorial();
+```
+
+- **失敗したときの内容を必ず決めておく。** GameRush の外・古い GameRush・通信の失敗では変種が返らない。最初の変種（基準）と同じ内容にする
+- 比べる内容を出す直前ではなく、起動の時に 1 回呼び、結果を持っておく。フィードでカードを眺めている間も、ゲストにも返る
+- 同じプレイヤーには同じ変種が返る。ゲストで割り当てたものは、サインインした後も続く
+- `active` は、結果に数える割り当てなら `true`。下書き・終わったテスト・対象でないプレイヤー・Studio の「自分に出す変種」で固定した変種では `false`。内容は `active` によらず `variant` で決める
+- テストを終えると、終えるときに選んだ変種が全員に返る。選んだ内容だけを残したビルドを出したら、呼び出しごと消してよい
+- 比べる値（プレイ時間・翌日も遊んだ人の割合）は GameRush が数えるので、ゲームは何も送らない。`GRush.analytics` のオンボーディングのステップを送っていれば、届いた人の割合も変種ごとに出る
+- Studio で作っていない `key` は `experimentNotFound`、形の合わない `key`（英小文字・数字・`_`・`-` の 32 文字まで）は `invalidParams`、2 秒に 1 回より多く呼ぶと（続けて 5 回までは通る）`rateLimited`、GameRush が割り当てを返せないときは `unavailable`
+- 古い GameRush（`protocolVersion` 25 未満）と GameRush の外では `unsupported`。`protocolVersion` が 25 以上でも、GameRush のアプリ側が古いと `unsupported` が返るので、対応しているかは結果で見分ける
+- モックは `GRush.mock.config.experiments`（既定は空）に置いた A/B テストだけを受ける（下の「ローカルでの動作確認」）
 
 ### クラウドセーブ
 
@@ -839,6 +864,22 @@ await GRush.rewards.claim("daily-bonus", { operationId: "op-1" }); // { status: 
 await GRush.rewards.claim("daily-bonus", { operationId: "op-1" }); // 同じ ID の呼び直しなので、もう一度 "claimed"
 await GRush.rewards.claim("daily-bonus", { operationId: "op-2" }); // 受け取り済みなので "alreadyClaimed"
 GRush.mock.resetReward("daily-bonus"); // もう一度受け取れる
+```
+
+A/B テストのモックは、`GRush.mock.config.experiments`（既定は空）に置いたものを、Studio で始めた A/B テストに見立てる。`variants` は 2〜4 個の `{ key, percent }` で、`percent` は 1 以上の整数、合計は 100。GameRush で作れないもの（形が合わないもの、前のものと同じ `key` のもの、20 件を超えた分）は外す。割り当てた変種はページを読み直しても変わらず、`reset()` で引き直す。`variant` を書くと、いつもその変種を返す（Studio の「自分に出す変種」に当たり、`active` は `false`）。呼び出しの間隔の上限・下書き・終了・対象の限定は再現しない。
+
+```js
+GRush.mock.config.experiments = [
+  {
+    key: "onboarding",
+    variants: [
+      { key: "control", percent: 50 },
+      { key: "short", percent: 50 },
+    ],
+    variant: "short", // 省くと割合で決まる
+  },
+];
+await GRush.experiments.getVariant("onboarding"); // { key: "onboarding", variant: "short", active: false }
 ```
 
 `GRush.mock.setPreview(active)` は、閲覧中のプレビューを始める（`true`）・終える（`false`）。`GRush.preview.isActive()` が変わり、`GRush.preview.onChange` の `handler` を呼ぶ。同じ値なら何もしない。`reset()` で `false` に戻る。GameRush はプレビューの間、スコアの送信や受信箱の送信などを断り（断る呼び出しの一覧は上の「閲覧中のプレビュー」）、アナリティクスのイベントを送らないが、モックはどれも通す。
