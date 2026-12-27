@@ -141,10 +141,12 @@ const near = await GRush.leaderboards.aroundMe("high_score", { range: 5 });
 
 モックは書式の誤りをアップロードと同じ文言で警告し、その中身を使いません。中身を渡したときの誤りは、`LoadManifest` / `load_manifest` / `loadManifest` が `InvalidParams` で返します。`enabled: false` の枠は一覧に出ず、投稿と取得は宣言していない `key` と同じ失敗（`InvalidParams`）です。`grush.json` で `minValue` / `maxValue` を書かなかった枠は、GameRush と同じく投稿を受けません。`period` が `daily` / `weekly` / `monthly` の枠は GameRush と同じ期間キー（UTC）を返し、期間が変わると空からやり直します。ファイルを自動で読むときは、同じ `key` を `Define` / `define` / `defineLeaderboard` で宣言してあればそちらを使います。`LoadManifest` / `load_manifest` / `loadManifest` に渡した定義は、それらの宣言を置き換えます。
 
-### 集約が sum のランキングを再送するときは識別子を渡す
+### 集約が sum か last のランキングを再送するときは識別子を渡す
 
 Unity の `SubmitAsync(key, value, metadataJson, operationId)` と Godot の `submit(key, value, metadata, operation_id)` の第4引数、JavaScript の `submit(key, value, { metadata, operationId })` の `operationId` は、同じ投稿の再送を弾くための識別子です。
 
 **加算は冪等ではありません。**
 
-投稿がサーバに届いて保存された後で応答だけが失われた場合、そのまま送り直すと二重に足され、集約後の値からは元へ戻せません。再送するなら同じ `operationId` を渡してください。`best` と `last` は同じ値を再適用しても結果が変わらないので、省略して構いません。
+投稿がサーバに届いて保存された後で応答だけが失われた場合、そのまま送り直すと二重に足され、集約後の値からは元へ戻せません。再送するなら同じ `operationId` を渡してください。`best` は同じ値を再適用しても結果が変わらないので、省略して構いません。`last` は、次の投稿の後に前の投稿の再送が届くと前の値へ戻るので、再送するなら渡してください。
+
+同じ `operationId` の再送を弾くのは、最初の投稿から 30 日間で、`daily` / `weekly` / `monthly` の枠では同じ期間（UTC）の中だけです。期間が変わった後の再送は、新しい期間への投稿になります。30 日を過ぎた再送は、新しい投稿として扱うことがあります。
