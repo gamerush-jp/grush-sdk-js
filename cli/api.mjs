@@ -93,6 +93,15 @@ const CODE_MESSAGES = {
     "このゲームは今は通知できません（一覧か限定公開で遊べるゲームだけが通知できます）。カードは投稿していません。",
   "eventCard.notifyCooldown":
     "通知はゲームごとに 24 時間に 1 回までで、前の通知を全員へ届け終えるまでも送れません。カードは投稿していません。--notify を外せば通知なしで投稿できます。",
+  "eventCard.notFound":
+    "イベントカードが見つかりません。ゲーム ID とカード ID を確かめてください（消されていることもあります）。",
+  "eventCard.imageTooLarge": "カードの画像が大きすぎます。2MB 以下にしてください。",
+  "eventCard.imageUnsupported": "カードの画像は JPEG・PNG・WebP・GIF のどれかにしてください。",
+  "eventCard.imageTypeMismatch":
+    "カードの画像の種類と中身が一致しません。画像を書き出し直してください。",
+  "eventCard.imageCorrupt":
+    "カードの画像が壊れているため読めません。画像を書き出し直してください。",
+  "eventCard.imageDimensionsTooLarge": "カードの画像の縦横は 4096px 以下にしてください。",
   "post.banned": "このアカウントは運営により利用を停止されているため、投稿できません。",
   "title.required": "タイトルを入力してください。",
   "title.tooManyHashtags": "ハッシュタグはタイトルと説明を合わせて {max} 個までです。",
@@ -200,24 +209,31 @@ function describeFailure(status, body) {
 /**
  * GameRush の JSON API を呼ぶ。エラー文に載せるのは status とサーバの error・code だけで、
  * 要求の本文とヘッダ（トークン）は載せない。
+ * contentType を渡すと、body（バイト列）を JSON にせずそのまま送る。
  * @param {{ fetch: FetchLike, origin: string, token: string | null }} client
  * @param {string} method
  * @param {string} path
  * @param {unknown} [body]
- * @param {{ timeoutMs?: number }} [options]
+ * @param {{ timeoutMs?: number, contentType?: string }} [options]
  * @returns {Promise<any>}
  */
 export async function requestJson(client, method, path, body, options = {}) {
   /** @type {Record<string, string>} */
   const headers = { Accept: "application/json" };
   if (client.token) headers.Authorization = `Bearer ${client.token}`;
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (body !== undefined) headers["Content-Type"] = options.contentType ?? "application/json";
   let response;
   try {
     response = await client.fetch(`${client.origin}${path}`, {
       method,
       headers,
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...(body === undefined
+        ? {}
+        : {
+            body: options.contentType
+              ? /** @type {Uint8Array<ArrayBuffer>} */ (body)
+              : JSON.stringify(body),
+          }),
       signal: AbortSignal.timeout(options.timeoutMs ?? 60_000),
     });
   } catch {

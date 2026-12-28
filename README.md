@@ -17,7 +17,7 @@ git submodule add https://github.com/gamerush-jp/grush-sdk-js.git vendor/grush-s
 ```
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.42.1/grush-sdk.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.43.0/grush-sdk.js"></script>
 ```
 
 CDN から読むときは版を固定すること（`@main` だと、アップロード済みのビルドの挙動が後から変わる）。
@@ -56,7 +56,7 @@ CDN から読むときは版を固定すること（`@main` だと、アップ�
 型（`grush-sdk.d.ts`）が入っているので、別のパッケージは要らない。npm には出していないので、GitHub から版を固定して入れる。
 
 ```bash
-npm install github:gamerush-jp/grush-sdk-js#v0.42.1
+npm install github:gamerush-jp/grush-sdk-js#v0.43.0
 ```
 
 ```ts
@@ -932,7 +932,8 @@ npx -p github:gamerush-jp/grush-sdk-js grush upload ./dist --game <ゲーム ID>
 | `grush upload <フォルダ\|zip> --new <タイトル> [--yes]` | ゲームを `private` で作ってからビルドを上げる。作る前に、利用規約への同意と素材の権利の確認を聞く（CI など対話できないところでは、確認した上で `--yes` を付ける） |
 | `grush upload … --no-publish` | 上げるだけにして、公開しない（下の「上げてから公開する」） |
 | `grush publish <ゲーム ID> [ビルド ID] [--wait-after-approval]` | 上げてあるビルドを公開する。ビルド ID を省くと一番新しいビルド（下の「上げてから公開する」） |
-| `grush card post --game <ゲーム ID> --title <タイトル> (--body <本文> \| --body-file <ファイル>) [--kind update\|event\|news] [--starts-at 日時] [--ends-at 日時] [--notify]` | ゲームの概要にイベントカードを投稿する（下の「イベントカードを投稿する」） |
+| `grush card post --game <ゲーム ID> --title <タイトル> (--body <本文> \| --body-file <ファイル>) [--image <画像>] [--kind update\|event\|news] [--starts-at 日時] [--ends-at 日時] [--notify]` | ゲームの概要にイベントカードを投稿する（下の「イベントカードを投稿する」） |
+| `grush card image --game <ゲーム ID> --card <カード ID> --image <画像>` | 投稿してあるカードに画像を付ける。あれば差し替える |
 | `grush whoami`（`status`） | 使うトークンの接続先・権限・期限 |
 | `grush logout` | 保存したトークンを消す |
 | `grush agents [フォルダ]` | AI エージェント向けの文書をプロジェクトへ入れる（下の「AI エージェント向けの文書」） |
@@ -947,7 +948,7 @@ npx -p github:gamerush-jp/grush-sdk-js grush upload ./dist --game <ゲーム ID>
 - 一番上の `grush.json` はビルドと一緒に上がり、ランキングとトロフィーの定義として反映される（書式は SDK ガイドのランキングとトロフィー）。反映できなかったトロフィーは、key と理由を表示する
 - Unity と Godot のビルドを GameRush のプレイヤーで起動させるには、Unity の Editor 拡張か Studio から上げる。CLI は `index.html` をそのまま使う
 - 公開範囲（公開・限定公開・非公開）の変更と、非公開のゲームの公開の申請は Studio で行う
-- `grush upload`・`grush publish`・`grush card post`・`grush agents`・`grush whoami`・`grush update` は、grush と使っている SDK が最新のリリースより古ければ、標準エラー出力に 1 行のお知らせを出す（コマンドは止めない）。SDK の版は、`upload` ではビルドの JavaScript に残る SDK の注記から、`agents` ではプロジェクトから読む。Unity と Godot の書き出しには SDK の版が残らないので、ビルドでは見ない。調べた最新の版はトークンと同じフォルダの `version-check.json` に 24 時間控え、調べられないときは何も出さない。環境変数 `GRUSH_NO_UPDATE_CHECK=1` で止められる
+- `grush upload`・`grush publish`・`grush card`・`grush agents`・`grush whoami`・`grush update` は、grush と使っている SDK が最新のリリースより古ければ、標準エラー出力に 1 行のお知らせを出す（コマンドは止めない）。SDK の版は、`upload` ではビルドの JavaScript に残る SDK の注記から、`agents` ではプロジェクトから読む。Unity と Godot の書き出しには SDK の版が残らないので、ビルドでは見ない。調べた最新の版はトークンと同じフォルダの `version-check.json` に 24 時間控え、調べられないときは何も出さない。環境変数 `GRUSH_NO_UPDATE_CHECK=1` で止められる
 
 ### 上げてから公開する
 
@@ -971,15 +972,16 @@ grush publish <ゲーム ID> <ビルド ID>
 
 ```bash
 grush upload ./dist --game <ゲーム ID>
-grush card post --game <ゲーム ID> --title "Ver 1.2 を公開しました" --body-file release-notes.txt --notify
+grush card post --game <ゲーム ID> --title "Ver 1.2 を公開しました" --body-file release-notes.txt --image card.png --notify
 ```
 
 - `--kind` は `update`（アップデート。既定）・`event`（イベント）・`news`（お知らせ）。`--starts-at` と `--ends-at`（ISO 8601 の日時。どちらも任意）は `event` のときだけ
 - タイトルは 60 文字、本文は 2000 文字まで。`--body-file` は UTF-8 で読み、末尾の改行を落とす
+- `--image` で画像を1枚付けられる。JPEG・PNG・WebP・GIF の 2MB まで、縦横 4096px まで。大きさ・形式・縦横は投稿の前に手元で確かめる。画像はカードを投稿した後に送るので、画像だけ付けられなかったときは、`card post` を流し直さずに、表示されたカード ID で `grush card image --game <ゲーム ID> --card <カード ID> --image <画像>` を実行する。投稿してあるカードの画像も、同じコマンドで付けるか差し替えられる
 - `--notify` を付けると、ゲームをお気に入りに登録している人へ通知する。通知できるのは一覧か限定公開で遊べるゲームだけで、ゲームごとに 24 時間に 1 回まで。通知できないときは、カードも投稿しない
-- 失敗しても送り直さない（同じカードを2枚作らないため）。接続が切れたときやサーバの失敗では、カードができたか分からないので、流し直す前に Studio で確かめる
+- カードの投稿は、失敗しても送り直さない（同じカードを2枚作らないため）。接続が切れたときやサーバの失敗では、カードができたか分からないので、流し直す前に Studio で確かめる
 - トークンの権限 `event-cards:write` が要る。手元では `grush login --cards` でログインする。CI の `GRUSH_TOKEN` は、Studio の **API トークン** で `event-cards:write` を選んで発行する
-- 編集・削除・画像は Studio で行う
+- 文面の編集・カードの削除・画像を外すことは Studio で行う
 
 ## SDK を上げる
 

@@ -1,13 +1,22 @@
 import fs from "node:fs";
-import { ApiError, CliError, requestJson } from "./api.mjs";
-import { isOutcomeUnknown } from "./upload.mjs";
+import { ApiError, CliError, messageForCode, requestJson } from "./api.mjs";
+import { isOutcomeUnknown, withRetry } from "./upload.mjs";
 
-// イベントカード（アップデート・イベント・お知らせ）の投稿。API トークンの event-cards:write で通る。
+// イベントカード（アップデート・イベント・お知らせ）の投稿と、カードの画像。API トークンの event-cards:write で通る。
 
 export const CARD_KINDS = ["update", "event", "news"];
 
 /** 投稿に要るトークンの権限。 */
 export const CARD_SCOPE = "event-cards:write";
+
+/** カードの画像の上限（バイト）。GameRush が受ける上限の写し。 */
+export const CARD_IMAGE_MAX_BYTES = 2 * 1024 * 1024;
+/** カードの画像の縦横の上限（px）。GameRush が受ける上限の写し。 */
+export const CARD_IMAGE_MAX_DIMENSION = 4096;
+// 遅い回線でも上限の大きさの画像を送り切れる長さ。
+const CARD_IMAGE_TIMEOUT_MS = 180_000;
+
+/** @typedef {{ bytes: Uint8Array, contentType: string }} CardImage */
 
 /**
  * @typedef {{
@@ -42,6 +51,149 @@ export function readCardBody(options) {
     throw new CliError(`本文のファイルを読めません: ${file}`);
   }
   return text.replace(/^\uFEFF/, "").replace(/\s+$/, "");
+}
+
+/**
+ * 先頭のバイトから画像の形式を決める。拡張子は見ない（GameRush も中身で決める）。
+ * @param {Buffer} bytes
+ * @returns {string | null}
+ */
+function imageContentType(bytes) {
+  const ascii = (/** @type {number} */ start, /** @type {number} */ end) =>
+    bytes.toString("latin1", start, end);
+  if (ascii(0, 8) === "\x89PNG\r\n\x1a\n") return "image/png";
+  if (ascii(0, 3) === "\xff\xd8\xff") return "image/jpeg";
+  if (ascii(0, 6) === "GIF87a" || ascii(0, 6) === "GIF89a") return "image/gif";
+  if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "image/webp";
+  return null;
+}
+
+/**
+ * ヘッダから縦横を読む。読めない形なら null（壊れているかは GameRush が決める）。
+ * @param {Buffer} bytes
+ * @param {string} contentType
+ * @returns {{ width: number, height: number } | null}
+ */
+export function cardImageSize(bytes, contentType) {
+  try {
+    if (contentType === "image/png") {
+      return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+    }
+    if (contentType === "image/gif") {
+      return { width: bytes.readUInt16LE(6), height: bytes.readUInt16LE(8) };
+    }
+    if (contentType === "image/webp") return webpSize(bytes);
+    return jpegSize(bytes);
+  } catch (error) {
+    // 途中で切れたファイルでは、Buffer の読み取りが範囲の外で投げる。
+    if (error instanceof RangeError) return null;
+    throw error;
+  }
+}
+
+/** @param {Buffer} bytes */
+function webpSize(bytes) {
+  const chunk = bytes.toString("latin1", 12, 16);
+  if (chunk === "VP8X") {
+    return { width: bytes.readUIntLE(24, 3) + 1, height: bytes.readUIntLE(27, 3) + 1 };
+  }
+  if (chunk === "VP8L") {
+    const packed = bytes.readUInt32LE(21);
+    return { width: (packed & 0x3fff) + 1, height: ((packed >>> 14) & 0x3fff) + 1 };
+  }
+  if (chunk === "VP8 ") {
+    return { width: bytes.readUInt16LE(26) & 0x3fff, height: bytes.readUInt16LE(28) & 0x3fff };
+  }
+  return null;
+}
+
+/** @param {Buffer} bytes */
+function jpegSize(bytes) {
+  let offset = 2;
+  while (bytes.readUInt8(offset) === 0xff) {
+    const marker = bytes.readUInt8(offset + 1);
+    // 0xff はマーカーの前の詰め物。
+    if (marker === 0xff) {
+      offset += 1;
+      continue;
+    }
+    // SOF0〜SOF15。DHT(c4)・JPG(c8)・DAC(cc) は同じ範囲にある別のマーカー。
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+      return { width: bytes.readUInt16BE(offset + 7), height: bytes.readUInt16BE(offset + 5) };
+    }
+    offset += 2 + bytes.readUInt16BE(offset + 2);
+  }
+  return null;
+}
+
+/**
+ * カードの画像を読み、大きさと形式と縦横を手元で確かめる。カードを投稿した後に画像だけ断られるのを減らすため、投稿の前に呼ぶ。
+ * @param {string} file
+ * @returns {CardImage}
+ */
+export function readCardImage(file) {
+  let bytes;
+  try {
+    // 上限を超えるファイルは、中身を読み込む前に断る。
+    if (fs.statSync(file).size > CARD_IMAGE_MAX_BYTES) {
+      throw new CliError(`${messageForCode("eventCard.imageTooLarge")}（${file}）`);
+    }
+    bytes = fs.readFileSync(file);
+  } catch (error) {
+    if (error instanceof CliError) throw error;
+    throw new CliError(`画像のファイルを読めません: ${file}`);
+  }
+  const contentType = imageContentType(bytes);
+  if (!contentType) {
+    throw new CliError(`${messageForCode("eventCard.imageUnsupported")}（${file}）`);
+  }
+  const size = cardImageSize(bytes, contentType);
+  if (size && Math.max(size.width, size.height) > CARD_IMAGE_MAX_DIMENSION) {
+    throw new CliError(
+      `${messageForCode("eventCard.imageDimensionsTooLarge")}（${file}: ${size.width}×${size.height}）`,
+    );
+  }
+  return { bytes, contentType };
+}
+
+/**
+ * カードに画像を載せる。もう画像があれば差し替える。何度送っても結果は同じなので、一時的な失敗は送り直す。
+ * @param {{
+ *   fetch: import("./api.mjs").FetchLike,
+ *   origin: string,
+ *   token: string,
+ *   gameId: string,
+ *   cardId: string,
+ *   image: CardImage,
+ *   sleep?: (ms: number) => Promise<void>,
+ * }} input
+ * @returns {Promise<void>}
+ */
+export async function putCardImage(input) {
+  const { fetch, origin, token, gameId, cardId, image } = input;
+  const sleep = input.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  try {
+    await withRetry(
+      () =>
+        requestJson(
+          { fetch, origin, token },
+          "PUT",
+          `/api/games/${encodeURIComponent(gameId)}/event-cards/${encodeURIComponent(cardId)}/image`,
+          image.bytes,
+          { contentType: image.contentType, timeoutMs: CARD_IMAGE_TIMEOUT_MS },
+        ),
+      sleep,
+      isOutcomeUnknown,
+    );
+  } catch (error) {
+    // code の無い 403 は、権限の不足か、トークンで画像を受けない版の GameRush。
+    if (error instanceof ApiError && error.status === 403 && error.code === null) {
+      throw new CliError(
+        `画像を付ける権限がありません（${error.serverError ?? "403"}）。トークンに ${CARD_SCOPE} があるか確かめてください（手元では grush login --cards）。権限があるのに断られるときは、接続先の GameRush がまだ対応していないので、Studio で付けてください。`,
+      );
+    }
+    throw error;
+  }
 }
 
 /**

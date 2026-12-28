@@ -2,7 +2,14 @@ import fs from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { installAgentDocs } from "./agents.mjs";
 import { CliError, PRODUCTION_ORIGIN, canonicalOrigin } from "./api.mjs";
-import { CARD_KINDS, CARD_SCOPE, postCard, readCardBody } from "./card.mjs";
+import {
+  CARD_KINDS,
+  CARD_SCOPE,
+  postCard,
+  putCardImage,
+  readCardBody,
+  readCardImage,
+} from "./card.mjs";
 import {
   clearCredentials,
   credentialsPath,
@@ -69,10 +76,13 @@ const HELP = `GameRush CLI（grush）
                                     公開中のゲームでは審査に出る。--wait-after-approval で、
                                     承認された後にもう一度公開するまで切り替えない
   grush card post --game <ゲーム ID> --title <タイトル> (--body <本文> | --body-file <ファイル>)
-                  [--kind update|event|news] [--starts-at 日時] [--ends-at 日時] [--notify]
-                  [--origin URL]
+                  [--image <画像>] [--kind update|event|news] [--starts-at 日時]
+                  [--ends-at 日時] [--notify] [--origin URL]
                                     ゲームの概要にイベントカードを投稿する（既定の種類は update）。
+                                    --image で画像（JPEG・PNG・WebP・GIF、2MB まで）を付け、
                                     --notify でお気に入りに登録している人へ通知する
+  grush card image --game <ゲーム ID> --card <カード ID> --image <画像> [--origin URL]
+                                    投稿してあるカードに画像を付ける（あれば差し替える）
   grush agents [プロジェクトのフォルダ]
                                     AI エージェント向けの GameRush の文書を .gamerush/ に入れ、
                                     AGENTS.md（と、あれば CLAUDE.md）から指す（既定は今のフォルダ）
@@ -431,15 +441,82 @@ async function commandPublish(args, deps, checkUpdates) {
 /** @param {string[]} args @param {CliDeps} deps @param {CheckUpdates} checkUpdates */
 async function commandCard(args, deps, checkUpdates) {
   const [sub, ...rest] = args;
-  if (sub !== "post") {
-    throw new CliError("grush card post でイベントカードを投稿します（grush help を参照）。");
+  if (sub === "post") return commandCardPost(rest, deps, checkUpdates);
+  if (sub === "image") return commandCardImage(rest, deps, checkUpdates);
+  throw new CliError(
+    "grush card post でイベントカードを投稿し、grush card image で画像を付けます（grush help を参照）。",
+  );
+}
+
+/** @param {string | boolean | undefined} game @returns {string} */
+function requireCardGame(game) {
+  if (typeof game !== "string" || !isGameId(game)) {
+    throw new CliError(
+      "--game にゲーム ID を指定してください（Studio のゲームの URL の末尾の ID です）。",
+    );
   }
-  const { options, positionals } = parseArgs(rest, {
+  return game;
+}
+
+/** @param {CliDeps} deps @param {string | boolean | undefined} originFlag */
+function resolveCardAuth(deps, originFlag) {
+  const auth = resolveAuth(deps, originFlag);
+  if (auth.scopes && !auth.scopes.includes(CARD_SCOPE)) {
+    throw new CliError(
+      `保存したトークンに権限（${CARD_SCOPE}）がありません。grush login --cards でログインし直してください。`,
+    );
+  }
+  return auth;
+}
+
+/** @param {string[]} args @param {CliDeps} deps @param {CheckUpdates} checkUpdates */
+async function commandCardImage(args, deps, checkUpdates) {
+  const { options, positionals } = parseArgs(args, {
+    game: "value",
+    card: "value",
+    image: "value",
+    origin: "value",
+  });
+  if (positionals.length > 0) {
+    throw new CliError(`知らない引数です: ${positionals[0]}（grush help を参照）`);
+  }
+  const gameId = requireCardGame(options.game);
+  // カード ID はゲーム ID と同じ UUID。
+  if (typeof options.card !== "string" || !isGameId(options.card)) {
+    throw new CliError(
+      "--card にカード ID を指定してください（grush card post が表示する ID です）。",
+    );
+  }
+  if (typeof options.image !== "string") {
+    throw new CliError("--image に画像のファイルを指定してください。");
+  }
+  const image = readCardImage(options.image);
+  checkUpdates({ kind: "none" });
+
+  const auth = resolveCardAuth(deps, options.origin);
+  await putCardImage({
+    fetch: deps.fetch,
+    origin: auth.origin,
+    token: auth.token,
+    gameId,
+    cardId: options.card,
+    image,
+    sleep: deps.sleep,
+  });
+  deps.out("イベントカードに画像を付けました。");
+  deps.out(`Studio:    ${auth.origin}/studio/games/${gameId}`);
+  return 0;
+}
+
+/** @param {string[]} args @param {CliDeps} deps @param {CheckUpdates} checkUpdates */
+async function commandCardPost(args, deps, checkUpdates) {
+  const { options, positionals } = parseArgs(args, {
     game: "value",
     kind: "value",
     title: "value",
     body: "value",
     "body-file": "value",
+    image: "value",
     "starts-at": "value",
     "ends-at": "value",
     notify: "flag",
@@ -448,11 +525,7 @@ async function commandCard(args, deps, checkUpdates) {
   if (positionals.length > 0) {
     throw new CliError(`知らない引数です: ${positionals[0]}（grush help を参照）`);
   }
-  if (typeof options.game !== "string" || !isGameId(options.game)) {
-    throw new CliError(
-      "--game にゲーム ID を指定してください（Studio のゲームの URL の末尾の ID です）。",
-    );
-  }
+  const gameId = requireCardGame(options.game);
   const kind = typeof options.kind === "string" ? options.kind : "update";
   if (!CARD_KINDS.includes(kind)) {
     throw new CliError(`--kind は ${CARD_KINDS.join("・")} のどれかにしてください。`);
@@ -467,21 +540,17 @@ async function commandCard(args, deps, checkUpdates) {
   ) {
     throw new CliError("--starts-at と --ends-at は --kind event のときだけ指定できます。");
   }
+  const image = typeof options.image === "string" ? readCardImage(options.image) : null;
   checkUpdates({ kind: "none" });
 
-  const auth = resolveAuth(deps, options.origin);
-  if (auth.scopes && !auth.scopes.includes(CARD_SCOPE)) {
-    throw new CliError(
-      `保存したトークンに権限（${CARD_SCOPE}）がありません。grush login --cards でログインし直してください。`,
-    );
-  }
+  const auth = resolveCardAuth(deps, options.origin);
 
   const notify = options.notify === true;
   const result = await postCard({
     fetch: deps.fetch,
     origin: auth.origin,
     token: auth.token,
-    gameId: options.game,
+    gameId,
     draft: {
       kind,
       title,
@@ -499,6 +568,25 @@ async function commandCard(args, deps, checkUpdates) {
       ? "お気に入りに登録している人へ、順に通知を届けます。"
       : "通知は送っていません。編集と削除は、上の Studio のゲームのページの「イベントカード」で行ってください。",
   );
+  if (image === null) return 0;
+  try {
+    await putCardImage({
+      fetch: deps.fetch,
+      origin: auth.origin,
+      token: auth.token,
+      gameId,
+      cardId: result.cardId,
+      image,
+      sleep: deps.sleep,
+    });
+  } catch (error) {
+    if (!(error instanceof CliError)) throw error;
+    // カードはもう出ている。card post を流し直すと2枚になるので、画像だけを付け直すコマンドを案内する。
+    throw new CliError(
+      `カードは投稿しましたが、画像を付けられませんでした: ${error.message} card post は流し直さず、grush card image --game ${gameId} --card ${result.cardId} --image <画像> で画像だけを付けてください。`,
+    );
+  }
+  deps.out("画像を付けました。");
   return 0;
 }
 

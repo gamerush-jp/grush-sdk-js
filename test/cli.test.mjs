@@ -7,6 +7,7 @@ import path from "node:path";
 import { after, describe, test } from "node:test";
 import { deflateRawSync } from "node:zlib";
 import { canonicalOrigin, messageForCode } from "../cli/api.mjs";
+import { cardImageSize } from "../cli/card.mjs";
 import { credentialsPath, loadCredentials, saveCredentials } from "../cli/credentials.mjs";
 import {
   LOGIN_SCOPES,
@@ -536,6 +537,10 @@ async function startFakeGameRush() {
     cardBodies: /** @type {any[]} */ ([]),
     notifyCooldown: false,
     cardServerError: false,
+    cardImages:
+      /** @type {{ cardId: string, contentType: string | undefined, bytes: Buffer }[]} */ ([]),
+    // カードの画像の応答。前から順に返し、無くなれば成功を返す。
+    cardImageResponses: /** @type {[number, any][]} */ ([]),
     // 確定の応答の公開の状態。undefined なら載せない（公開の状態を返さないサーバ）。
     completeState: /** @type {string | undefined} */ (undefined),
     builds: /** @type {any[]} */ ([]),
@@ -617,6 +622,17 @@ async function startFakeGameRush() {
       if (body.notify && state.notifyCooldown)
         return json(409, { code: "eventCard.notifyCooldown" });
       return json(200, { card: { id: "card-1", kind: body.kind, title: body.title } });
+    }
+    const cardImage = /^\/api\/games\/([^/]+)\/event-cards\/([^/]+)\/image$/.exec(url.pathname);
+    if (request.method === "PUT" && cardImage?.[1] === state.gameId) {
+      const next = state.cardImageResponses.shift();
+      if (next) return json(next[0], next[1]);
+      state.cardImages.push({
+        cardId: cardImage[2],
+        contentType: request.headers["content-type"],
+        bytes: raw,
+      });
+      return json(200, { card: { id: cardImage[2] } });
     }
     if (request.method === "GET" && url.pathname === `/api/games/${state.gameId}/builds`) {
       return json(200, { builds: state.builds });
@@ -1097,7 +1113,47 @@ describe("上げてから公開する（偽の GameRush）", () => {
   });
 });
 
-describe("grush card post（偽の GameRush）", () => {
+/** 形式ごとの先頭のバイトを持つ画像。 */
+const CARD_IMAGES = /** @type {[string, Buffer][]} */ ([
+  ["image/png", Buffer.from("\x89PNG\r\n\x1a\n\0\0\0\rIHDR", "latin1")],
+  ["image/jpeg", Buffer.from("\xff\xd8\xff\xe0\0\x10JFIF", "latin1")],
+  ["image/gif", Buffer.from("GIF89a\x01\0\x01\0", "latin1")],
+  ["image/webp", Buffer.from("RIFF\x04\0\0\0WEBPVP8 ", "latin1")],
+]);
+
+test("カードの画像の縦横を、形式ごとのヘッダから読む", () => {
+  const webp = (/** @type {string} */ chunk, /** @type {number[]} */ payload) =>
+    Buffer.concat([
+      Buffer.from(`RIFF\0\0\0\0WEBP${chunk}\0\0\0\0`, "latin1"),
+      Buffer.from(payload),
+    ]);
+  // 640×360 を、それぞれの形式の書き方で持つ。
+  const packed = (639 | (359 << 14)) >>> 0;
+  const cases = /** @type {[string, Buffer][]} */ ([
+    ["image/gif", Buffer.from([...Buffer.from("GIF89a"), 0x80, 0x02, 0x68, 0x01])],
+    [
+      "image/jpeg",
+      Buffer.from([
+        ...[0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00],
+        ...[0xff, 0xff, 0xc4, 0x00, 0x03, 0x00],
+        ...[0xff, 0xc2, 0x00, 0x11, 0x08, 0x01, 0x68, 0x02, 0x80],
+      ]),
+    ],
+    ["image/webp", webp("VP8X", [0, 0, 0, 0, 0x7f, 0x02, 0, 0x67, 0x01, 0])],
+    [
+      "image/webp",
+      webp("VP8L", [0x2f, ...[0, 8, 16, 24].map((shift) => (packed >>> shift) & 0xff)]),
+    ],
+    ["image/webp", webp("VP8 ", [0, 0, 0, 0x9d, 0x01, 0x2a, 0x80, 0x02, 0x68, 0x01])],
+  ]);
+  for (const [contentType, bytes] of cases) {
+    assert.deepEqual(cardImageSize(bytes, contentType), { width: 640, height: 360 }, contentType);
+  }
+  // 途中で切れていれば読まない。
+  assert.equal(cardImageSize(Buffer.from([0xff, 0xd8, 0xff]), "image/jpeg"), null);
+});
+
+describe("grush card（偽の GameRush）", () => {
   test("本文をファイルから読み、通知つきで投稿する", async () => {
     const fake = await startFakeGameRush();
     try {
@@ -1203,6 +1259,108 @@ describe("grush card post（偽の GameRush）", () => {
     }
   });
 
+  test("--image の画像を、投稿したカードへそのままのバイト列で付ける", async () => {
+    const fake = await startFakeGameRush();
+    try {
+      const { deps, out, err } = cliDeps({
+        GRUSH_TOKEN: fake.state.secret,
+        GRUSH_ORIGIN: fake.origin,
+      });
+      const dir = tempDir();
+      const post = ["card", "post", "--game", fake.state.gameId, "--title", "t", "--body", "b"];
+      for (const [contentType, bytes] of CARD_IMAGES) {
+        // 形式は中身で決めるので、拡張子は合っていなくてよい。
+        const file = path.join(dir, "card.bin");
+        fs.writeFileSync(file, bytes);
+        assert.equal(await run([...post, "--image", file], deps), 0, err.join("\n"));
+        assert.deepEqual(fake.state.cardImages.pop(), { cardId: "card-1", contentType, bytes });
+      }
+      assert.match(out.join("\n"), /画像を付けました/);
+    } finally {
+      fake.server.close();
+    }
+  });
+
+  test("使えない画像は、カードを投稿する前に断る", async () => {
+    const fake = await startFakeGameRush();
+    try {
+      const { deps, err } = cliDeps({ GRUSH_TOKEN: fake.state.secret, GRUSH_ORIGIN: fake.origin });
+      const dir = tempDir();
+      const svg = path.join(dir, "card.png");
+      fs.writeFileSync(svg, "<svg></svg>");
+      const large = path.join(dir, "large.png");
+      fs.writeFileSync(large, Buffer.concat([CARD_IMAGES[0][1], Buffer.alloc(2 * 1024 * 1024)]));
+      const post = ["card", "post", "--game", fake.state.gameId, "--title", "t", "--body", "b"];
+      const wide = path.join(dir, "wide.png");
+      const header = Buffer.concat([CARD_IMAGES[0][1], Buffer.alloc(8)]);
+      header.writeUInt32BE(4097, 16);
+      header.writeUInt32BE(10, 20);
+      fs.writeFileSync(wide, header);
+      for (const [file, pattern] of /** @type {[string, RegExp][]} */ ([
+        [wide, /4096px 以下.*4097×10/],
+        [svg, /JPEG・PNG・WebP・GIF/],
+        [large, /2MB 以下/],
+        [path.join(dir, "missing.png"), /画像のファイルを読めません/],
+      ])) {
+        err.length = 0;
+        assert.equal(await run([...post, "--image", file], deps), 1, file);
+        assert.match(err.join("\n"), pattern);
+      }
+      assert.deepEqual(fake.state.requests, []);
+    } finally {
+      fake.server.close();
+    }
+  });
+
+  test("画像だけ付けられなければ、流し直さずに card image で付けるよう案内する", async () => {
+    const fake = await startFakeGameRush();
+    try {
+      const { deps, err } = cliDeps({ GRUSH_TOKEN: fake.state.secret, GRUSH_ORIGIN: fake.origin });
+      const file = path.join(tempDir(), "card.png");
+      fs.writeFileSync(file, CARD_IMAGES[0][1]);
+      fake.state.cardImageResponses = [[400, { code: "eventCard.imageDimensionsTooLarge" }]];
+      const args = ["card", "post", "--game", fake.state.gameId, "--title", "t", "--body", "b"];
+      assert.equal(await run([...args, "--image", file], deps), 1);
+      const text = err.join("\n");
+      assert.match(text, /カードは投稿しました.*4096px 以下/);
+      assert.match(text, /流し直さず、grush card image --game \S+ --card card-1/);
+      assert.equal(fake.state.cardBodies.length, 1);
+    } finally {
+      fake.server.close();
+    }
+  });
+
+  test("card image は、投稿してあるカードに画像を付け、一時的な失敗は送り直す", async () => {
+    const fake = await startFakeGameRush();
+    try {
+      const { deps, err } = cliDeps(
+        { GRUSH_TOKEN: fake.state.secret, GRUSH_ORIGIN: fake.origin },
+        { sleep: async () => {} },
+      );
+      const file = path.join(tempDir(), "card.png");
+      fs.writeFileSync(file, CARD_IMAGES[0][1]);
+      const cardId = "77777777-2222-4333-8444-555555555555";
+      const args = ["card", "image", "--game", fake.state.gameId, "--card", cardId];
+      fake.state.cardImageResponses = [
+        [503, { error: "disabled" }],
+        [500, { error: "failed" }],
+      ];
+      assert.equal(await run([...args, "--image", file], deps), 0, err.join("\n"));
+      assert.equal(fake.state.cardImages[0].cardId, cardId);
+      assert.equal(fake.state.cardBodies.length, 0);
+
+      fake.state.cardImageResponses = [[404, { code: "eventCard.notFound" }]];
+      assert.equal(await run([...args, "--image", file], deps), 1);
+      assert.match(err.join("\n"), /イベントカードが見つかりません/);
+
+      fake.state.cardImageResponses = [[403, { error: "An API token can only post." }]];
+      assert.equal(await run([...args, "--image", file], deps), 1);
+      assert.match(err.join("\n"), /grush login --cards.*まだ対応していない/);
+    } finally {
+      fake.server.close();
+    }
+  });
+
   test("login --cards でだけ、イベントカードの投稿の権限を求める", {
     skip: process.platform === "win32",
   }, async () => {
@@ -1250,6 +1408,8 @@ describe("grush card post（偽の GameRush）", () => {
     const gameId = "11111111-2222-4333-8444-555555555555";
     const cases = [
       [["card"], /grush card post/],
+      [["card", "image", "--game", gameId, "--image", "x.png"], /--card/],
+      [["card", "image", "--game", gameId, "--card", gameId], /--image/],
       [["card", "post", "--title", "t", "--body", "b"], /--game/],
       [["card", "post", "--game", gameId, "--body", "b"], /--title/],
       [["card", "post", "--game", gameId, "--title", "t"], /--body/],
