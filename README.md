@@ -132,7 +132,7 @@ if (self.ok) console.log(self.value.pseudoId);
 
 失敗時の `code` は `unsupported` / `unavailable` / `timeout` / `rateLimited`（`retryAfterMs` 付き）/ `signInRequired` / `consentDeclined` / `invalidParams` / `conflict`（クラウドセーブの版ずれ）/ `previewRequired`（`onPreview` を購読せずに他プレイヤーの公開状態を読んだ）/ `notificationNotFound`（Studio で定めていない通知の `key`）/ `achievementNotFound`（定めていないか無効にしたトロフィーの `key`）/ `rewardNotFound`（Studio で定めていないログインボーナスの `key`）/ `experimentNotFound`（Studio で作っていない A/B テストの `key`）/ `internal`。
 
-集約が `sum` のランキングへ投稿を再送するときは、必ず同じ `operationId` を渡すこと。渡さないと二重に加算される。
+集約が `sum` か `last` のランキングへ投稿を再送するときは、必ず同じ `operationId` を渡すこと。渡さないと、`sum` は二重に加算され、`last` は遅れて届いた再送で前の値へ戻る。同じ `operationId` の再送を弾くのは、最初の投稿から 30 日間で、期間のあるランキングでは同じ期間（UTC）の中だけ。
 
 ### 作者かどうか
 
