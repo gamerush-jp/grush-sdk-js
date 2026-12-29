@@ -91,8 +91,8 @@ GameRush の iOS・Android のアプリでは、プレイ中のゲームを画�
 - **CSS 変数は `--grush-safe-area-top`・`--grush-safe-area-right`・`--grush-safe-area-bottom`・`--grush-safe-area-left` です。** 値は CSS px の長さ（`47px` など）で、隠れない辺は `0px` です。値が変わると、変数も書き換わります。
 - **PR を含む作品では、左上に重なる GameRush の「PR」の印の分も入ります。** Web や埋め込みでも同じです。
 - **隠れない面では 0 です。** PR を含まない作品は、GameRush の Web と LINE のミニアプリ、ほかのサイトへの埋め込みでは、ゲームの画面が隠れないので 4 辺とも `0px` です。GameRush の中で開いたゲームでは変数がいつも定義されているので、`var(--grush-safe-area-top, 0px)` の 2 つ目の値（ここでは `0px`）が使われるのは、GameRush の外でゲームのファイルを直接開いたときだけです。
-- **横向きの画面に回して遊ぶゲームでは、隠れる辺が変わります。** 縦の画面でゲームを横向きモード（[画面の向き](screen.md#screen)）で見せるときは、ゲームの左端が画面の上端に来るので、`--grush-safe-area-left` に値が入ります。4 辺をそれぞれ避けてください。
-- 閲覧モードのカードに縮めて見せている間も、値はプレイ中と同じです。
+- **横向きの画面に回して遊ぶゲームでは、隠れる辺が変わります。** 縦の画面でゲームを横向きモード（[画面の向き](screen.md#screen)）で見せるときは、ゲームの左端か右端が画面の上端に来るので、`--grush-safe-area-left` か `--grush-safe-area-right` に値が入ります。どちらになるかは端末を持つ向きで決まり、遊んでいる途中で持ち替えると入れ替わります。4 辺をそれぞれ避けてください。
+- 閲覧モードのカードに縮めて見せている間も、値はプレイ中と同じです。アプリの横向きモードでは、プレイ中と隠れる辺や量が変わることがあります。
 
 canvas に UI を描くゲームは、JavaScript で値を読んでください。`window.GRushSafeArea` の `top`・`right`・`bottom`・`left` が今の量（CSS px の整数）です。値が変わるたびに `window.GRushSafeArea.onChange(handler)` の `handler` が `{ top, right, bottom, left }` を受け取り、`window` に `grush:safe-area` イベント（`detail` は同じ形）が届きます。`onChange` の戻り値を呼ぶと受け取りをやめます。値は CSS px なので、canvas の画素の数と違うときは直して使ってください。
 
@@ -102,6 +102,7 @@ function layoutHud(insets) {
   const scale = canvas.width / canvas.clientWidth;
   hud.top = (insets.top + 8) * scale;
   hud.left = (insets.left + 8) * scale;
+  hud.right = (insets.right + 8) * scale; // 右端からの距離
 }
 if (window.GRushSafeArea) {
   layoutHud(window.GRushSafeArea);

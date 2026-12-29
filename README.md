@@ -594,6 +594,7 @@ if ((await GRush.motion.requestPermission()) === "prompt") {
 - 画面を上に向けて平らに置くと `accelerationIncludingGravity.z` が約 9.8、画面を立てて持つと `y` が約 9.8。画面の右を下げると `x` が負、画面の上を下げると `y` が負になる。iOS と Android で向きが逆になる違いは GameRush がそろえる。横向きモードで GameRush がゲームを回しているときと、端末を横に持ったときも、ゲームの画面の上が `y` の正になる
 - `onOrientation` の `reading` は `deviceorientation` の角度 `{ alpha, beta, gamma, absolute, screenAngle }`（度）で、端末の軸のまま。画面の向きに合わせるときは `screenAngle`（ゲームの画面の向き。時計回りの角度）を使う
 - 値が届くのはゲームが前面で動いている間だけで、止めている間と閲覧中のプレビューの間は届かない。端末の多くで 1 秒に約 60 回届く。最後の `handler` を外すと、GameRush はセンサーを止める
+- 横向きモードのゲームでは、画面の上の側（持つ人から見て奥）を水平から 30 度ほど下げたままにすると、プレイヤーがスマートフォンを持ち替えたと見なして、GameRush が画面の上下を入れ替えることがある。そこまで傾けなくても遊べるようにする
 - iOS のブラウザでは、どれかのゲームで一度許可すると、GameRush を開き直すまではどのゲームでも聞かれない。iOS のアプリでは、アプリ 1.15.0 から確認を出さない。まだ許可が無いと `requestPermission()` が `"prompt"` を返し、プレイヤーがゲームの画面を次にタップしたときに GameRush が許可を求める。タップを待たずに傾きだけで始まるゲームは、`"prompt"` の間「画面をタップしてください」のように案内する
 - `requestPermission()` は許可を確かめた結果を返す（`onMotion`・`onOrientation` の登録でも同じく求めるので、案内が要らなければ呼ばなくてもよい）。`permission()` は今わかっている状態をすぐ返すだけで、iOS では、ほかのゲームで許可済みでも、購読するか `requestPermission()` を呼んで確かめ終わるまでは `"prompt"` を返す。始めの判断には `await requestPermission()` の結果を使う。`"granted"` は許された、`"denied"` は断られた、`"unavailable"` はセンサーの API の無いブラウザか、`protocolVersion` 21 未満の GameRush か、GameRush の外
 - モックはセンサーを読まない。`GRush.mock.emitMotion(reading)`・`GRush.mock.emitOrientation(reading)` で値を届け、`GRush.mock.setMotionPermission(state)`（既定 `"granted"`）と `GRush.mock.setScreenAngle(angle)`（既定 `0`）で状態を決める。許可が `"granted"` でない間は届けない
@@ -614,7 +615,9 @@ await GRush.screen.setOrientation("landscape"); // 縦向きに戻すときは "
 ```
 
 - 呼ぶまでの向きは、作品の基準解像度（Studio で入力した値。空欄なら、`index.html` で `width` と `height` の属性を書いた最初の `<canvas>` の値）が横長なら横向き、それ以外は縦向き。基準解像度が空欄で、canvas の大きさを CSS か JavaScript で決めるゲームと、見出しやボタンなどの HTML の部品で画面を組んだゲームは、縦向きで始まる。横長のゲームは、起動したらすぐ呼ぶか、Studio で基準解像度を入力すると確実
-- 横向きにすると、GameRush はスマートフォンを縦に持っている間、ゲームの画面を時計回りに 90 度回す。プレイヤーは端末を反時計回りに倒し、横に持って遊ぶ。画面の下にあった GameRush の帯は、縦に持ったときと同じ端に残る
+- 横向きにすると、GameRush はゲームの画面を 90 度回して横長に見せる。プレイヤーはスマートフォンを横に持って遊び、左右どちらの横向きに持っても、ゲームの下が地面の側に来る。画面の下にあった GameRush の帯は、縦に持ったときと同じ端に残る
+- 回す向きは、スマートフォンを持つ向きに合わせる。画面の向きをロックしていても合わせる（アプリは 1.17.0 から）。iOS のブラウザと LINE では、持つ向きに合わせられずに時計回りに回すことがある
+- 遊んでいる途中で左右を持ち替えたときは、画面の幅と高さが変わらないので `resize` は届かない。画面の端で隠れる辺は入れ替わることがある（[画面の端の余白](https://gamerush.jp/developers/optimization#safe-area)）
 - 端末を横に倒して画面がもう横長になっている間と、パソコンでは回さない。パソコンの縦長の窓では、横長のゲームが窓の幅に合わせて小さく見える
 - 結果の `orientation` は受け取った向きで、画面が回ったかどうかではない。画面の形は `innerWidth` と `innerHeight` で見る
 - 向きを覚えるのはゲームが動いている間だけで、開き直すと始めの向きに戻る。遊びの途中で何度切り替えてもよい（メニューは縦、本編は横など）
