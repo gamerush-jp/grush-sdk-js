@@ -7,7 +7,7 @@ import path from "node:path";
 import { after, describe, test } from "node:test";
 import { deflateRawSync } from "node:zlib";
 import { canonicalOrigin, messageForCode } from "../cli/api.mjs";
-import { cardImageSize } from "../cli/card.mjs";
+import { cardImageSize, readPublishAt } from "../cli/card.mjs";
 import { credentialsPath, loadCredentials, saveCredentials } from "../cli/credentials.mjs";
 import {
   LOGIN_SCOPES,
@@ -537,6 +537,10 @@ async function startFakeGameRush() {
     cardBodies: /** @type {any[]} */ ([]),
     notifyCooldown: false,
     cardServerError: false,
+    // カードの予約投稿を知っているサーバか。
+    knowsSchedule: true,
+    // カードの管理の一覧の応答。null なら成功を返す。
+    manageResponse: /** @type {[number, any] | null} */ (null),
     cardImages:
       /** @type {{ cardId: string, contentType: string | undefined, bytes: Buffer }[]} */ ([]),
     // カードの画像の応答。前から順に返し、無くなれば成功を返す。
@@ -622,6 +626,13 @@ async function startFakeGameRush() {
       if (body.notify && state.notifyCooldown)
         return json(409, { code: "eventCard.notifyCooldown" });
       return json(200, { card: { id: "card-1", kind: body.kind, title: body.title } });
+    }
+    if (
+      request.method === "GET" &&
+      url.pathname === `/api/games/${state.gameId}/event-cards/manage`
+    ) {
+      if (state.manageResponse) return json(state.manageResponse[0], state.manageResponse[1]);
+      return json(200, { cards: [], ...(state.knowsSchedule ? { schedulable: true } : {}) });
     }
     const cardImage = /^\/api\/games\/([^/]+)\/event-cards\/([^/]+)\/image$/.exec(url.pathname);
     if (request.method === "PUT" && cardImage?.[1] === state.gameId) {
@@ -1229,6 +1240,102 @@ describe("grush card（偽の GameRush）", () => {
       });
     } finally {
       fake.server.close();
+    }
+  });
+
+  test("--publish-at の日時で予約し、公開の日時と通知の時期を伝える", async () => {
+    const fake = await startFakeGameRush();
+    try {
+      const { deps, out, err } = cliDeps({
+        GRUSH_TOKEN: fake.state.secret,
+        GRUSH_ORIGIN: fake.origin,
+      });
+      const publishAt = `${new Date(Date.now() + 86_400_000).toISOString().slice(0, 19)}+09:00`;
+      const args = ["card", "post", "--game", fake.state.gameId, "--title", "t", "--body", "b"];
+      assert.equal(
+        await run([...args, "--publish-at", publishAt, "--notify"], deps),
+        0,
+        err.join("\n"),
+      );
+      assert.equal(fake.state.cardBodies[0].publishAt, publishAt);
+      assert.equal(fake.state.cardBodies[0].notify, true);
+      const text = out.join("\n");
+      assert.ok(text.includes(`予約しました。${publishAt} に公開します`), text);
+      assert.match(text, /公開したら、.*通知を届けます/);
+      assert.doesNotMatch(text, /投稿しました/);
+    } finally {
+      fake.server.close();
+    }
+  });
+
+  test("予約投稿を知らない GameRush へは、すぐに公開されないよう投稿の前に断る", async () => {
+    const fake = await startFakeGameRush();
+    fake.state.knowsSchedule = false;
+    try {
+      const { deps, err } = cliDeps({ GRUSH_TOKEN: fake.state.secret, GRUSH_ORIGIN: fake.origin });
+      const publishAt = new Date(Date.now() + 86_400_000).toISOString();
+      const args = ["card", "post", "--game", fake.state.gameId, "--title", "t", "--body", "b"];
+      assert.equal(await run([...args, "--publish-at", publishAt], deps), 1);
+      assert.match(err.join("\n"), /まだ予約投稿に対応していません.*投稿していません/);
+      assert.deepEqual(fake.state.cardBodies, []);
+    } finally {
+      fake.server.close();
+    }
+  });
+
+  test("予約できるか確かめられないときは投稿せず、予約しないときは確かめない", async () => {
+    const fake = await startFakeGameRush();
+    try {
+      const { deps, err } = cliDeps({ GRUSH_TOKEN: fake.state.secret, GRUSH_ORIGIN: fake.origin });
+      const publishAt = new Date(Date.now() + 86_400_000).toISOString();
+      const args = ["card", "post", "--game", fake.state.gameId, "--title", "t", "--body", "b"];
+      fake.state.manageResponse = [403, { error: "API token is missing the games:read scope." }];
+      assert.equal(await run([...args, "--publish-at", publishAt], deps), 1);
+      assert.match(err.join("\n"), /games:read の両方.*投稿していません/);
+      fake.state.manageResponse = [500, { error: "x" }];
+      assert.equal(await run([...args, "--publish-at", publishAt], deps), 1);
+      assert.deepEqual(fake.state.cardBodies, []);
+
+      const before = fake.state.requests.length;
+      assert.equal(await run(args, deps), 0);
+      assert.deepEqual(fake.state.requests.slice(before), [
+        `POST /api/games/${fake.state.gameId}/event-cards`,
+      ]);
+    } finally {
+      fake.server.close();
+    }
+  });
+
+  test("予約したカードに画像だけ付けられなければ、予約はできていることを伝える", async () => {
+    const fake = await startFakeGameRush();
+    try {
+      const { deps, err } = cliDeps({ GRUSH_TOKEN: fake.state.secret, GRUSH_ORIGIN: fake.origin });
+      const file = path.join(tempDir(), "card.png");
+      fs.writeFileSync(file, Buffer.from("\x89PNG\r\n\x1a\n0", "latin1"));
+      fake.state.cardImageResponses = [[400, { code: "eventCard.imageCorrupt" }]];
+      const publishAt = new Date(Date.now() + 86_400_000).toISOString();
+      const args = ["card", "post", "--game", fake.state.gameId, "--title", "t", "--body", "b"];
+      assert.equal(await run([...args, "--publish-at", publishAt, "--image", file], deps), 1);
+      assert.match(err.join("\n"), /予約しましたが、画像を付けられませんでした.*card image/);
+    } finally {
+      fake.server.close();
+    }
+  });
+
+  test("--publish-at は、時差の無い日時・過ぎた日時・1 年より先を断る", () => {
+    const now = Date.parse("2027-06-10T09:00:00Z");
+    assert.equal(readPublishAt("2027-06-10T18:00:01+09:00", now), "2027-06-10T18:00:01+09:00");
+    for (const value of [
+      "2027-06-11T18:00:00",
+      "2027-06-11",
+      "soon",
+      "2027-13-01T00:00:00Z",
+      "2028-02-30T18:00:00+09:00",
+    ]) {
+      assert.throws(() => readPublishAt(value, now), /時差を付けた/, value);
+    }
+    for (const value of ["2027-06-10T09:00:00Z", "2028-06-10T09:00:00Z"]) {
+      assert.throws(() => readPublishAt(value, now), /1 年以内/, value);
     }
   });
 

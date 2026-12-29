@@ -9,6 +9,8 @@ import {
   putCardImage,
   readCardBody,
   readCardImage,
+  readPublishAt,
+  requireSchedulable,
 } from "./card.mjs";
 import {
   clearCredentials,
@@ -77,9 +79,10 @@ const HELP = `GameRush CLI（grush）
                                     承認された後にもう一度公開するまで切り替えない
   grush card post --game <ゲーム ID> --title <タイトル> (--body <本文> | --body-file <ファイル>)
                   [--image <画像>] [--kind update|event|news] [--starts-at 日時]
-                  [--ends-at 日時] [--notify] [--origin URL]
+                  [--ends-at 日時] [--publish-at 日時] [--notify] [--origin URL]
                                     ゲームの概要にイベントカードを投稿する（既定の種類は update）。
                                     --image で画像（JPEG・PNG・WebP・GIF、2MB まで）を付け、
+                                    --publish-at で公開（と通知）の日時を予約し、
                                     --notify でお気に入りに登録している人へ通知する
   grush card image --game <ゲーム ID> --card <カード ID> --image <画像> [--origin URL]
                                     投稿してあるカードに画像を付ける（あれば差し替える）
@@ -519,6 +522,7 @@ async function commandCardPost(args, deps, checkUpdates) {
     image: "value",
     "starts-at": "value",
     "ends-at": "value",
+    "publish-at": "value",
     notify: "flag",
     origin: "value",
   });
@@ -540,10 +544,20 @@ async function commandCardPost(args, deps, checkUpdates) {
   ) {
     throw new CliError("--starts-at と --ends-at は --kind event のときだけ指定できます。");
   }
+  const publishAt =
+    typeof options["publish-at"] === "string" ? readPublishAt(options["publish-at"]) : null;
   const image = typeof options.image === "string" ? readCardImage(options.image) : null;
   checkUpdates({ kind: "none" });
 
   const auth = resolveCardAuth(deps, options.origin);
+  if (publishAt !== null) {
+    await requireSchedulable({
+      fetch: deps.fetch,
+      origin: auth.origin,
+      token: auth.token,
+      gameId,
+    });
+  }
 
   const notify = options.notify === true;
   const result = await postCard({
@@ -558,16 +572,27 @@ async function commandCardPost(args, deps, checkUpdates) {
       ...(typeof options["starts-at"] === "string" ? { startsAt: options["starts-at"] } : {}),
       ...(typeof options["ends-at"] === "string" ? { endsAt: options["ends-at"] } : {}),
       notify,
+      ...(publishAt === null ? {} : { publishAt }),
     },
   });
-  deps.out("イベントカードを投稿しました。");
+  if (publishAt === null) {
+    deps.out("イベントカードを投稿しました。");
+  } else {
+    deps.out(`イベントカードを予約しました。${publishAt} に公開します。`);
+  }
   deps.out(`カード ID: ${result.cardId}`);
   deps.out(`Studio:    ${result.studioUrl}`);
-  deps.out(
-    notify
-      ? "お気に入りに登録している人へ、順に通知を届けます。"
-      : "通知は送っていません。編集と削除は、上の Studio のゲームのページの「イベントカード」で行ってください。",
-  );
+  if (publishAt !== null) {
+    deps.out(
+      `${notify ? "公開したら、お気に入りに登録している人へ順に通知を届けます。" : "公開しても通知は送りません。"}日時の変更と取り消しは、上の Studio のゲームのページの「イベントカード」で行ってください。`,
+    );
+  } else {
+    deps.out(
+      notify
+        ? "お気に入りに登録している人へ、順に通知を届けます。"
+        : "通知は送っていません。編集と削除は、上の Studio のゲームのページの「イベントカード」で行ってください。",
+    );
+  }
   if (image === null) return 0;
   try {
     await putCardImage({
@@ -581,9 +606,9 @@ async function commandCardPost(args, deps, checkUpdates) {
     });
   } catch (error) {
     if (!(error instanceof CliError)) throw error;
-    // カードはもう出ている。card post を流し直すと2枚になるので、画像だけを付け直すコマンドを案内する。
+    // カードはもうできている。card post を流し直すと2枚になるので、画像だけを付け直すコマンドを案内する。
     throw new CliError(
-      `カードは投稿しましたが、画像を付けられませんでした: ${error.message} card post は流し直さず、grush card image --game ${gameId} --card ${result.cardId} --image <画像> で画像だけを付けてください。`,
+      `カードは${publishAt === null ? "投稿" : "予約"}しましたが、画像を付けられませんでした: ${error.message} card post は流し直さず、grush card image --game ${gameId} --card ${result.cardId} --image <画像> で画像だけを付けてください。`,
     );
   }
   deps.out("画像を付けました。");
