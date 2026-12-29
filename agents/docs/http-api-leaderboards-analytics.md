@@ -45,7 +45,7 @@ API を使わずに、ビルドの最上位に置いた `grush.json` で同じ�
 <a id="analytics"></a>
 ## アナリティクス
 
-`GET /api/analytics/games/:id` で、Studio のアナリティクス画面の「概要」と「パフォーマンス」と同じ数字をゲーム1本ぶん取れます。「プレイ時間と離脱」の数字は下の `GET /api/analytics/games/:id/engagement` で、「ファネル」の数字は `GET /api/analytics/games/:id/funnels` で、「カスタムイベント」の数字は `GET /api/analytics/games/:id/events` で、「エコノミー」の数字は `GET /api/analytics/games/:id/economy` で取ります。権限はどれも `analytics:read` です。
+`GET /api/analytics/games/:id` で、Studio のアナリティクス画面の「概要」・「リーチ」・「パフォーマンス」と同じ数字をゲーム1本ぶん取れます。「エンゲージメント」の、どこで離れるかの数字は下の `GET /api/analytics/games/:id/engagement` で、「ファネル」の数字は `GET /api/analytics/games/:id/funnels` で、「カスタムイベント」の数字は `GET /api/analytics/games/:id/events` で、「エコノミー」の数字は `GET /api/analytics/games/:id/economy` で取ります。権限はどれも `analytics:read` です。
 
 ```bash
 curl "https://gamerush.jp/api/analytics/games/$GAME_ID?period=7d" \
@@ -69,7 +69,7 @@ curl "https://gamerush.jp/api/analytics/games/$GAME_ID?period=7d" \
 
 有効プレイは、遊び始めてから 1 分（60 秒）以上続いたプレイだけを数えます。ユニークプレイヤー数は 10 秒以上遊んだ人を数えます。ロード時間の数字は [ゲームの最適化ガイド](optimization.md) の効き目を確かめるのに使えます。
 
-`GET /api/analytics/games/:id/engagement` で、Studio の「プレイ時間と離脱」と同じ数字を取れます。プレイヤーがどこで遊ぶのをやめるかを、経過時間ごとの割合で返します。`period` は上と同じです。
+`GET /api/analytics/games/:id/engagement` で、Studio の「エンゲージメント」の、どこで離れるかと同じ数字を取れます。プレイヤーがどこで遊ぶのをやめるかを、経過時間ごとの割合で返します。`period` は上と同じです。
 
 ```bash
 curl "https://gamerush.jp/api/analytics/games/$GAME_ID/engagement?period=7d" \
