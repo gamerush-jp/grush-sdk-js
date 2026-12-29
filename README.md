@@ -17,7 +17,7 @@ git submodule add https://github.com/gamerush-jp/grush-sdk-js.git vendor/grush-s
 ```
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.43.0/grush-sdk.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/gamerush-jp/grush-sdk-js@v0.44.0/grush-sdk.js"></script>
 ```
 
 CDN から読むときは版を固定すること（`@main` だと、アップロード済みのビルドの挙動が後から変わる）。
@@ -56,7 +56,7 @@ CDN から読むときは版を固定すること（`@main` だと、アップ�
 型（`grush-sdk.d.ts`）が入っているので、別のパッケージは要らない。npm には出していないので、GitHub から版を固定して入れる。
 
 ```bash
-npm install github:gamerush-jp/grush-sdk-js#v0.43.0
+npm install github:gamerush-jp/grush-sdk-js#v0.44.0
 ```
 
 ```ts
@@ -932,7 +932,7 @@ npx -p github:gamerush-jp/grush-sdk-js grush upload ./dist --game <ゲーム ID>
 | `grush upload <フォルダ\|zip> --new <タイトル> [--yes]` | ゲームを `private` で作ってからビルドを上げる。作る前に、利用規約への同意と素材の権利の確認を聞く（CI など対話できないところでは、確認した上で `--yes` を付ける） |
 | `grush upload … --no-publish` | 上げるだけにして、公開しない（下の「上げてから公開する」） |
 | `grush publish <ゲーム ID> [ビルド ID] [--wait-after-approval]` | 上げてあるビルドを公開する。ビルド ID を省くと一番新しいビルド（下の「上げてから公開する」） |
-| `grush card post --game <ゲーム ID> --title <タイトル> (--body <本文> \| --body-file <ファイル>) [--image <画像>] [--kind update\|event\|news] [--starts-at 日時] [--ends-at 日時] [--notify]` | ゲームの概要にイベントカードを投稿する（下の「イベントカードを投稿する」） |
+| `grush card post --game <ゲーム ID> --title <タイトル> (--body <本文> \| --body-file <ファイル>) [--image <画像>] [--kind update\|event\|news] [--starts-at 日時] [--ends-at 日時] [--publish-at 日時] [--notify]` | ゲームの概要にイベントカードを投稿する（下の「イベントカードを投稿する」） |
 | `grush card image --game <ゲーム ID> --card <カード ID> --image <画像>` | 投稿してあるカードに画像を付ける。あれば差し替える |
 | `grush whoami`（`status`） | 使うトークンの接続先・権限・期限 |
 | `grush logout` | 保存したトークンを消す |
@@ -978,10 +978,11 @@ grush card post --game <ゲーム ID> --title "Ver 1.2 を公開しました" --
 - `--kind` は `update`（アップデート。既定）・`event`（イベント）・`news`（お知らせ）。`--starts-at` と `--ends-at`（ISO 8601 の日時。どちらも任意）は `event` のときだけ
 - タイトルは 60 文字、本文は 2000 文字まで。`--body-file` は UTF-8 で読み、末尾の改行を落とす
 - `--image` で画像を1枚付けられる。JPEG・PNG・WebP・GIF の 2MB まで、縦横 4096px まで。大きさ・形式・縦横は投稿の前に手元で確かめる。画像はカードを投稿した後に送るので、画像だけ付けられなかったときは、`card post` を流し直さずに、表示されたカード ID で `grush card image --game <ゲーム ID> --card <カード ID> --image <画像>` を実行する。投稿してあるカードの画像も、同じコマンドで付けるか差し替えられる
-- `--notify` を付けると、ゲームをお気に入りに登録している人へ通知する。通知できるのは一覧か限定公開で遊べるゲームだけで、ゲームごとに 24 時間に 1 回まで。通知できないときは、カードも投稿しない
+- `--notify` を付けると、ゲームをお気に入りに登録している人へ通知する。通知できるのは一覧か限定公開で遊べるゲームだけで、ゲームごとに 24 時間に 1 回まで（予約した通知も数える）。通知できないときは、カードも投稿しない
+- `--publish-at` に時差の付いた日時（例: `2027-04-01T18:00:00+09:00`）を渡すと、カードはその日時に公開される。それまではゲームの概要に出ず、`--notify` の通知も公開の後に届く。公開の日時に、ゲームが一覧か限定公開で遊べる状態でなければ、通知は届かない。予約できるのは 1 年先まで。投稿の前に接続先が予約に対応しているかを確かめるので、トークンの権限 `games:read` も要る（`grush login --cards` のトークンは持っている）
 - カードの投稿は、失敗しても送り直さない（同じカードを2枚作らないため）。接続が切れたときやサーバの失敗では、カードができたか分からないので、流し直す前に Studio で確かめる
-- トークンの権限 `event-cards:write` が要る。手元では `grush login --cards` でログインする。CI の `GRUSH_TOKEN` は、Studio の **API トークン** で `event-cards:write` を選んで発行する
-- 文面の編集・カードの削除・画像を外すことは Studio で行う
+- トークンの権限 `event-cards:write` が要る。手元では `grush login --cards` でログインする。CI の `GRUSH_TOKEN` は、Studio の **API トークン** で `event-cards:write`（`--publish-at` を使うなら `games:read` も）を選んで発行する
+- 文面の編集・予約の変更と取り消し・カードの削除・画像を外すことは Studio で行う
 
 ## SDK を上げる
 

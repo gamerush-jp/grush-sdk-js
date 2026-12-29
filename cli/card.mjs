@@ -16,6 +16,9 @@ export const CARD_IMAGE_MAX_DIMENSION = 4096;
 // 遅い回線でも上限の大きさの画像を送り切れる長さ。
 const CARD_IMAGE_TIMEOUT_MS = 180_000;
 
+/** 予約できる先の長さ（ミリ秒）。GameRush が受ける上限の写し。 */
+export const CARD_MAX_SCHEDULE_MS = 365 * 24 * 60 * 60 * 1000;
+
 /** @typedef {{ bytes: Uint8Array, contentType: string }} CardImage */
 
 /**
@@ -26,8 +29,34 @@ const CARD_IMAGE_TIMEOUT_MS = 180_000;
  *   startsAt?: string,
  *   endsAt?: string,
  *   notify: boolean,
+ *   publishAt?: string,
  * }} CardDraft
  */
+
+/**
+ * 公開を予約する日時を確かめる。時差の無い日時は、読む場所の時間帯でずれるので受けない（GameRush も断る）。
+ * @param {string} value
+ * @param {number} [now]
+ * @returns {string}
+ */
+export function readPublishAt(value, now = Date.now()) {
+  const match =
+    /^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/i.exec(value);
+  const at = match ? Date.parse(value) : Number.NaN;
+  // Date.parse は 2 月 30 日のような無い日付を翌月へ繰り越すので、年月日があるかも確かめる。
+  const day = match
+    ? new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])))
+    : null;
+  if (Number.isNaN(at) || day?.getUTCDate() !== Number(match?.[3])) {
+    throw new CliError(
+      "--publish-at を読めません。時差を付けた ISO 8601 の日時（例: 2027-04-01T18:00:00+09:00）で指定してください。",
+    );
+  }
+  if (at <= now || at > now + CARD_MAX_SCHEDULE_MS) {
+    throw new CliError("--publish-at は、今より後で 1 年以内の日時にしてください。");
+  }
+  return value;
+}
 
 /**
  * 本文を --body か --body-file から読む。ファイルは UTF-8 で読み、先頭の BOM と末尾の改行を落とす。
@@ -197,6 +226,43 @@ export async function putCardImage(input) {
 }
 
 /**
+ * 接続先の GameRush が予約投稿を受けるか確かめ、受けなければ投稿の前に断る。予約を知らない版は publishAt を読み飛ばし、
+ * カードをすぐに公開して通知も送ってしまう。
+ * @param {{
+ *   fetch: import("./api.mjs").FetchLike,
+ *   origin: string,
+ *   token: string,
+ *   gameId: string,
+ * }} input
+ * @returns {Promise<void>}
+ */
+export async function requireSchedulable(input) {
+  const { fetch, origin, token, gameId } = input;
+  let response;
+  try {
+    response = await requestJson(
+      { fetch, origin, token },
+      "GET",
+      `/api/games/${encodeURIComponent(gameId)}/event-cards/manage`,
+    );
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
+    const reason =
+      error.status === 403 && error.code === null
+        ? `トークンに権限 games:read がありません（${error.serverError ?? "403"}）。--publish-at には ${CARD_SCOPE} と games:read の両方が要ります。grush login --cards で保存したトークンか、両方を選んで発行した API トークンを使ってください。`
+        : error.message;
+    throw new CliError(
+      `予約投稿を受け付けられるか確かめられませんでした: ${reason} カードは投稿していません。`,
+    );
+  }
+  if (response.schedulable !== true) {
+    throw new CliError(
+      "接続先の GameRush は、まだ予約投稿に対応していません。カードは投稿していません。",
+    );
+  }
+}
+
+/**
  * イベントカードを投稿する。通知を伴いうるので、失敗しても送り直さない（同じカードを2枚作らないため）。
  * @param {{
  *   fetch: import("./api.mjs").FetchLike,
@@ -223,6 +289,7 @@ export async function postCard(input) {
         ...(draft.startsAt === undefined ? {} : { startsAt: draft.startsAt }),
         ...(draft.endsAt === undefined ? {} : { endsAt: draft.endsAt }),
         notify: draft.notify,
+        ...(draft.publishAt === undefined ? {} : { publishAt: draft.publishAt }),
       },
     );
   } catch (error) {
