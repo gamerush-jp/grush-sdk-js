@@ -192,13 +192,13 @@ curl -X PUT "$UPLOAD_URL" --data-binary @thumb.png
 
 | フィールド | kind | 受け付ける形 |
 |---|---|---|
-| `thumbnail` | `thumbnail` | png / jpg / webp / gif、1MB まで。これが無いと下の4つ（Small / Compact / Large / Og）も無視される |
+| `thumbnail` | `thumbnail` | png / jpg / webp / gif、3MB まで。これが無いと下の4つ（Small / Compact / Large / Og）も無視される |
 | `thumbnailSmall` | `thumbnail-small` | 長辺 512px の webp / jpg、1MB まで。GIF のときは無視 |
 | `thumbnailCompact` | `thumbnail-compact` | `thumbnailSmall` を長辺 288px に縮めたもの（一覧の小さな枠向け）。`thumbnailSmall` と同じ形式の webp / jpg、1MB まで。`thumbnailSmall` が無いか形式が違えば無視 |
-| `thumbnailLarge` | `thumbnail-large` | 長辺 1920px の webp / jpg、1MB まで。GIF のときは無視 |
-| `thumbnailOg` | `thumbnail-og` | SNS の共有カード用の静止 jpg、1MB まで。GIF と WebP のときだけ使い、png / jpg では無視 |
-| `thumbnailWide` | `thumbnail-wide` | 横長の 16:9（ホームのカードと、横長に表示したフィード）。推奨 1280×720 の png / jpg / webp / gif、1MB まで |
-| `thumbnailTall` | `thumbnail-tall` | 縦長の 9:16（縦長に表示したフィード）。推奨 1080×1920 の png / jpg / webp / gif、1MB まで |
+| `thumbnailLarge` | `thumbnail-large` | 長辺 1920px の webp / jpg、3MB まで。GIF のときは無視 |
+| `thumbnailOg` | `thumbnail-og` | SNS の共有カード用の静止 jpg、3MB まで。GIF と WebP のときだけ使い、png / jpg では無視 |
+| `thumbnailWide` | `thumbnail-wide` | 横長の 16:9（ホームのカードと、横長に表示したフィード）。推奨 1280×720 の png / jpg / webp / gif、3MB まで |
+| `thumbnailTall` | `thumbnail-tall` | 縦長の 9:16（縦長に表示したフィード）。推奨 1080×1920 の png / jpg / webp / gif、3MB まで |
 | `thumbnailTallLocalizations` | `thumbnail-tall-<言語>` | 言語ごとの 9:16。静止画の png / jpg / webp、1枚 1MB まで。`PATCH` だけで受け付け、`POST /api/games` では受けない |
 | `thumbSound` | `thumb-sound` | サムネイル音（フィードでカードを選んでいる間に流れる音）。mp3 / m4a、20 秒・512KB まで。`PATCH` だけで受け付け、`thumbSoundGain` が必須 |
 
