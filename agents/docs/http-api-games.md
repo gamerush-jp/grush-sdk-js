@@ -33,7 +33,10 @@ curl -X POST "https://gamerush.jp/api/games" \
     "streamingPolicy": "allowed",
     "acceptTerms": true,
     "confirmAssetRights": true,
-    "declareAllAges": true
+    "declareAllAges": true,
+    "thumbnail": { "fileName": "thumb.png", "size": 412318, "contentType": "image/png" },
+    "thumbnailWide": { "fileName": "thumb-wide.png", "size": 655210, "contentType": "image/png" },
+    "thumbnailTall": { "fileName": "thumb-tall.png", "size": 731902, "contentType": "image/png" }
   }'
 ```
 
@@ -53,7 +56,7 @@ curl -X POST "https://gamerush.jp/api/games" \
 | `termsVersion` | 任意。同意した利用規約の版（`2026-10-07` のような施行日の文字列）。送ると作成の時点で施行中の版と照合し、違えばゲームを作らずに 409（`terms.versionMismatch`。施行中の版を `details.termsVersion` に入れる）を返す。文字列でなければ 400（`terms.versionRequired`）。省略するか `null` なら照合しない |
 | `confirmAssetRights` | 必須。画像・音・コードなどの素材をすべて自分で作ったか、使う権利を持っているなら `true`。`true` でなければゲームを作らずに 403（`rights.confirmRequired`） |
 | `declareAllAges` | `visibility` が `public` / `unlisted` なら必須。ゲームが全年齢向けに適した内容であることを申告するなら `true`。申告した時刻と申告した人をゲームに記録する（`private` で送っても記録する）。`public` / `unlisted` で `false` か省略ならゲームを作らずに 403（`ageRating.declarationRequired`）。`private` なら省略しても作れ、公開へ変えるときに求められる。真偽値でなければ 400 |
-| `thumbnail` | サムネイルを同時に上げるとき（16:9 の `thumbnailWide`、9:16 の `thumbnailTall` も同じ）。[サムネイル](http-api-games.md#thumbnail) を参照 |
+| `thumbnail` | `visibility` が `public` なら、16:9 の `thumbnailWide`、9:16 の `thumbnailTall` とあわせて3つとも必須。1つでも無ければゲームを作らずに 400（`thumbnail.allShapesRequired`。足りないフィールドの名前を `params.missing` に入れる）。`private` / `unlisted` なら省略できる。[サムネイル](http-api-games.md#thumbnail) を参照 |
 
 **応答は `{ game, mediaUploads }` です。本文に冪等キー `operationId`（1〜100 文字の文字列）を付けると、応答が失われた後に同じキーと同じ本文で送り直しても2つ目のゲームはできず、先に作ったゲームが返ります。`mediaUploads` には、まだ上がっていないサムネイルの URL だけが、ゲームが一度も審査を経ておらず審査待ちでもない間だけ入ります。キーはアカウントごとに区別し（同じアカウントのトークンと Studio で共有します）、24 時間保持します。`termsVersion` だけが違う再送は同じ本文として扱います。同じキーで本文が違えば 422（`operation.bodyMismatch`）、先の要求が終わっていなければ 409（`operation.inProgress`。少し待って同じキーで送り直します）、先に作ったゲームが消されていれば 410（`operation.gone`）、今はそのゲームを管理できなければ 403 を返します。作成が途中で失敗したときは、本文を直して同じキーで送り直せます。`operationId` を付けない作成は再試行するたびに別のゲームを作るので、機械的に再試行せず、応答が失われたら `GET /api/games` で作られたかを確かめてからやり直します。**
 
@@ -162,6 +165,7 @@ curl -X PATCH "https://gamerush.jp/api/games/$GAME_ID" \
 - `public` への変更は、最新ビルドが審査済みならすぐに反映されます。そうでなければ `requested_visibility` に希望が入り、`review_status` が `pending` になります。`visibility` は、`unlisted` のゲームなら `unlisted` のまま、承認済みのビルドを配信している `public` のゲームなら `public` のまま、それ以外は `private` のままです。
 - `public` のゲームが配信するのは、審査で承認されたビルドです。新しいビルドが審査を待つ間と差し戻された後も、承認済みのビルドの配信が続きます。
 - ビルドがまだ無いゲームは `public` にも `unlisted` にもできません（`409` `review.buildRequired`）。
+- `public` でないゲームを `public` へ変えるときは、正方形・16:9・9:16 のサムネイルが3つとも要ります。足りない形は、同じ要求の `thumbnail` / `thumbnailWide` / `thumbnailTall` で一緒に送れます。そろわなければ `400` `thumbnail.allShapesRequired` になり、同じ要求のほかの変更も保存されません。すでに `public` のゲームは、形が足りなくても、ほかの変更とビルドの更新を受け付けます。
 - 素材の権利をまだ確認していないゲームを公開へ変えるときは、`confirmAssetRights: true` を一緒に送ります。無ければ `403` `rights.confirmRequired` になります。
 - 全年齢の申告の記録が無いゲームを `private` から `public` / `unlisted` へ変えるとき（公開の審査の申請を含む）は、`declareAllAges: true` を一緒に送ります。無ければ `403` `ageRating.declarationRequired` になり、同じ要求のほかの変更も保存されません。審査免除の作者と管理者、トークンからの変更も同じです。`public` と `unlisted` の間の変更と、`private` への変更では求めません。
 - ホールド中のゲームは公開設定を変えられません（`403` `hold.locked`）。
@@ -176,7 +180,7 @@ curl -X PATCH "https://gamerush.jp/api/games/$GAME_ID" \
 
 サムネイルは2段で上げます。まず `POST /api/games` か `PATCH /api/games/:id` にファイルの名前と大きさだけを送り、返ってきた `mediaUploads` の `url` へ画像そのものを `PUT` します。確定の呼び出しはありません。
 
-サムネイルは露出面ごとに3種類あります。正方形の `thumbnail` は「お気に入りのゲーム」などに使う基本の1枚で、ホームの横長カード（オススメ・話題の新作・人気・特集棚）には 16:9 の `thumbnailWide` を出します。フィードではカードの形に合わせ、PC ブラウザなどでカードが横長のときは 16:9 の `thumbnailWide`、スマホなどで縦長のときは 9:16 の `thumbnailTall` を出します。16:9 と 9:16 は任意で、形に合う方が無ければその面でも正方形を使います。3種類とも GIF とアニメーション WebP を使え、その面でアニメーションします。
+サムネイルは露出面ごとに3種類あります。正方形の `thumbnail` は「お気に入りのゲーム」などに使う基本の1枚で、ホームの横長カード（オススメ・話題の新作・人気・特集棚）には 16:9 の `thumbnailWide` を出します。フィードではカードの形に合わせ、PC ブラウザなどでカードが横長のときは 16:9 の `thumbnailWide`、スマホなどで縦長のときは 9:16 の `thumbnailTall` を出します。`public` にするゲームには3種類とも必要です（[公開設定と審査](http-api-games.md#visibility)）。`private` と `unlisted` のゲームでは省略でき、形に合う方が無ければその面でも正方形を使います。3種類とも GIF とアニメーション WebP を使え、その面でアニメーションします。
 
 ```bash
 SIZE=$(wc -c < thumb.png)
@@ -207,7 +211,7 @@ curl -X PUT "$UPLOAD_URL" --data-binary @thumb.png
 - ゲームのサムネイルの URL は `PATCH` の時点で新しいものへ切り替わります。`PUT` を終えるまでは画像が出ないので、続けて上げてください。
 - `thumbnailWide` / `thumbnailTall` は `thumbnail` と独立しています。片方だけ送っても構いませんし、正方形を差し替えても 16:9・9:16 は残ります。
 - アニメーション WebP の `thumbnail` に `thumbnailSmall` を送らなければ、一覧向けの縮小版をアニメーションを保ったままサーバが後から作ります。GIF と違い `thumbnailSmall` / `thumbnailLarge` は無視されず、送った派生はそれを使う面でそのまま出ます。
-- 16:9・9:16 を外して正方形へ戻すときは、`PATCH` に `clearThumbnailWide: true` / `clearThumbnailTall: true` を送ります。同じ呼び出しでファイルも送った場合はファイルが優先されます。
+- 16:9・9:16 を外して正方形へ戻すときは、`PATCH` に `clearThumbnailWide: true` / `clearThumbnailTall: true` を送ります。同じ呼び出しでファイルも送った場合はファイルが優先されます。`public` のゲームと `public` の審査待ちのゲームからは外せません（`400` `thumbnail.allShapesRequired`）。
 - `thumbnailTallLocalizations` の値は `{ "en": { fileName, size, contentType }, "ko": null }` です。送った言語だけが変わり、`null` でその言語の絵を外します。絵の無い言語には `thumbnailTall` を出します。何言語か変えるときは、1回の `PATCH` にまとめてください。
 - 言語ごとの 9:16 に、GIF・APNG・アニメーション WebP は使えません。中身が静止画の JPEG・PNG・WebP でないファイルは、`PATCH` と `PUT` が通っても配信されず、その言語の絵が欠けます。
 - ほかの操作が言語ごとの 9:16 を同時に変えていたときは、保存せずに `409` `media.localizationsChanged` を返します。`GET /api/games/:id` で読み直してから、やり直してください。
