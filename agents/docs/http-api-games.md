@@ -165,7 +165,7 @@ curl -X PATCH "https://gamerush.jp/api/games/$GAME_ID" \
 - `public` への変更は、最新ビルドが審査済みならすぐに反映されます。そうでなければ `requested_visibility` に希望が入り、`review_status` が `pending` になります。`visibility` は、`unlisted` のゲームなら `unlisted` のまま、承認済みのビルドを配信している `public` のゲームなら `public` のまま、それ以外は `private` のままです。
 - `public` のゲームが配信するのは、審査で承認されたビルドです。新しいビルドが審査を待つ間と差し戻された後も、承認済みのビルドの配信が続きます。
 - ビルドがまだ無いゲームは `public` にも `unlisted` にもできません（`409` `review.buildRequired`）。
-- `public` でないゲームを `public` へ変えるときは、正方形・16:9・9:16 のサムネイルが3つとも要ります。足りない形は、同じ要求の `thumbnail` / `thumbnailWide` / `thumbnailTall` で一緒に送れます。そろわなければ `400` `thumbnail.allShapesRequired` になり、同じ要求のほかの変更も保存されません。すでに `public` のゲームは、形が足りなくても、ほかの変更とビルドの更新を受け付けます。
+- `public` でないゲームを `public` へ変えるときは、正方形・16:9・9:16 のサムネイルが3つとも要ります。足りない形は、同じ要求の `thumbnail` / `thumbnailWide` / `thumbnailTall` で一緒に送れます。先に送った形は、`PUT` を終えて画像が届いていないと足りないとみなします。そろわなければ `400` `thumbnail.allShapesRequired` になり、同じ要求のほかの変更も保存されません。すでに `public` のゲームは、形が足りなくても、ほかの変更とビルドの更新を受け付けます。
 - 素材の権利をまだ確認していないゲームを公開へ変えるときは、`confirmAssetRights: true` を一緒に送ります。無ければ `403` `rights.confirmRequired` になります。
 - 全年齢の申告の記録が無いゲームを `private` から `public` / `unlisted` へ変えるとき（公開の審査の申請を含む）は、`declareAllAges: true` を一緒に送ります。無ければ `403` `ageRating.declarationRequired` になり、同じ要求のほかの変更も保存されません。審査免除の作者と管理者、トークンからの変更も同じです。`public` と `unlisted` の間の変更と、`private` への変更では求めません。
 - ホールド中のゲームは公開設定を変えられません（`403` `hold.locked`）。
